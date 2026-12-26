@@ -22,6 +22,7 @@ export function Split() {
 }
 
 function One({ s }: { s: SplitTest }) {
+  const w = useWorkspace();
   const toast = useToast();
   const put = (p: Partial<SplitTest>) => edit((x) => ({ splits: x.splits.map((y) => (y.id === s.id ? { ...y, ...p } : y)) }));
   const wrong = s.a.wins > s.a.trials || s.b.wins > s.b.trials;
@@ -57,8 +58,9 @@ function One({ s }: { s: SplitTest }) {
       )}
       {wrong && <Note kind="bad" className="mt-5">More people acted than saw it. Check the two numbers.</Note>}
       <Button look="quiet" small className="mt-4 -ml-3" onClick={() => {
+        const at = w.splits.findIndex((y) => y.id === s.id);
         edit((x) => ({ splits: x.splits.filter((y) => y.id !== s.id) }));
-        toast("Comparison deleted", { label: "Undo", run: () => edit((x) => ({ splits: [s, ...x.splits] })) });
+        toast("Comparison deleted", { label: "Undo", run: () => edit((x) => ({ splits: x.splits.toSpliced(at, 0, s) }), w.id) });
       }}>Delete</Button>
     </section>
   );

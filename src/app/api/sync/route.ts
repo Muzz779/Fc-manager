@@ -1,4 +1,4 @@
-import { currentUser } from "@/server/auth";
+import { syncUser } from "@/server/auth";
 import { db } from "@/server/db";
 import { give, safe, say } from "@/server/http";
 
@@ -7,7 +7,7 @@ import { give, safe, say } from "@/server/http";
  * the device already holds.
  */
 export const GET = safe(async (req: Request) => {
-  const user = await currentUser(req);
+  const user = await syncUser(req);
   if (!user) return say(401, "Sign in again to sync.");
   const have = new Set((new URL(req.url).searchParams.get("have") ?? "").split(",").filter(Boolean).slice(0, 200));
   const { rows } = await db().query<{ id: string; version: number }>("select id, version from workspace where user_id = $1", [user.id]);

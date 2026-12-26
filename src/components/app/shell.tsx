@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Logo } from "@/components/logo";
-import { Button, ButtonLink, Dialog, Note, ToastHost } from "@/components/ui";
+import { Button, ButtonLink, Dialog, Note, ToastHost, useToast } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { MODELS } from "@/lib/engine/models";
 import { examples } from "@/lib/examples";
@@ -104,6 +104,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <ToastHost>
+      <Refusals />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-ctl focus:bg-panel focus:px-4 focus:py-2">Skip to content</a>
       <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15.5rem_1fr]">
         <aside className="no-print hidden bg-panel lg:block">
@@ -162,5 +163,12 @@ export function Shell({ children }: { children: ReactNode }) {
       </Dialog>
     </ToastHost>
   );
+}
+/** A change that cannot be stored is turned away. Say so, or it looks saved. */
+function Refusals() {
+  const refusals = useStore((s) => s.refusals);
+  const toast = useToast();
+  useEffect(() => { if (refusals) toast("That change was not saved. Something in it is too long or too large."); }, [refusals, toast]);
+  return null;
 }
 const ActiveName = () => useStore((s) => (s.activeId ? s.workspaces[s.activeId]?.name : ""));

@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { aiState } from "@/server/ai";
-import { currentUser } from "@/server/auth";
+import { currentUser, home } from "@/server/auth";
 import { cloudOn, emailOn } from "@/server/env";
 import { give } from "@/server/http";
 
@@ -11,10 +11,11 @@ export async function GET(req: Request) {
   let user = null;
   let down = false;
   try {
-    user = await currentUser(req);
+    const found = await currentUser(req);
+    user = found && { id: found.id, email: found.email };
   } catch (e) {
     console.error("could not read the session:", (e as Error).message);
     down = true;
   }
-  return give({ cloud: cloudOn(), reset: emailOn(), down, ai: aiState(Boolean(user)), user });
+  return give({ cloud: cloudOn(), reset: emailOn(), down, ai: aiState(Boolean(user)), user, home: cloudOn() ? home() : null });
 }

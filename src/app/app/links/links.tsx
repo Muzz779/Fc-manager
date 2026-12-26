@@ -64,9 +64,9 @@ export function Links() {
                   <CopyButton text={l.url} />
                   <Button look="plain" small onClick={() => setQr({ url: l.url, label: l.label })}>QR code</Button>
                   <Button look="quiet" small aria-label={`Delete ${l.label}`} onClick={() => {
-                    const before = w.links;
+                    const at = w.links.indexOf(l);
                     edit((x) => ({ links: x.links.filter((y) => y.id !== l.id) }));
-                    toast("Link deleted", { label: "Undo", run: () => edit(() => ({ links: before })) });
+                    toast("Link deleted", { label: "Undo", run: () => edit((x) => ({ links: x.links.toSpliced(at, 0, l) }), w.id) });
                   }}>Delete</Button>
                 </div>
               </li>

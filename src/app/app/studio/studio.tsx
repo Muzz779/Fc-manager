@@ -7,7 +7,7 @@ import { Preview } from "@/components/app/preview";
 import { useAi } from "@/components/app/use-ai";
 import { Button, ButtonLink, CopyButton, Dialog, Field, Input, Note, PageHead, Textarea, useToast } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { edit, useWorkspace } from "@/lib/store";
+import { edit, useStore, useWorkspace } from "@/lib/store";
 import { buildPrompt, parseAnswer, SYSTEM_RULES } from "@/lib/studio/brief";
 import { checkText, duplicates } from "@/lib/studio/check";
 import { formatsFor, textLength, type FieldDef, type FormatDef } from "@/lib/studio/formats";
@@ -42,11 +42,20 @@ function Editor({ format }: { format: FormatDef }) {
   const [pasting, setPasting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const put = (next: Partial<typeof saved>) => edit((x) => ({ copy: { ...x.copy, [format.id]: { ...(x.copy[format.id] ?? { goal: "", fields: {} }), ...next } } }));
-  const fill = (fields: Record<string, string[]>) => {
-    const before = saved.fields;
-    put({ fields: { ...before, ...fields } });
-    toast("Drafts added. Check every fact before you use them.", { label: "Undo", run: () => put({ fields: before }) });
+  type Draft = typeof saved;
+  // Bound to this business and format, because drafts and Undo can arrive after you have moved on.
+  const put = (change: (now: Draft) => Partial<Draft>) =>
+    edit((x) => { const now = x.copy[format.id] ?? { goal: "", fields: {} }; return { copy: { ...x.copy, [format.id]: { ...now, ...change(now) } } }; }, w.id);
+  /** `before` is what was here when the drafts were asked for. Anything typed since is left alone. */
+  const fill = (fields: Record<string, string[]>, before: Draft["fields"]) => {
+    const now = useStore.getState().workspaces[w.id]?.copy[format.id]?.fields ?? {};
+    const text = (v?: string[]) => (v ?? []).join("\n").trim();
+    const fresh = Object.fromEntries(Object.entries(fields).filter(([k]) => text(now[k]) === text(before[k])));
+    const kept = Object.keys(fields).length - Object.keys(fresh).length;
+    put((d) => ({ fields: { ...d.fields, ...fresh } }));
+    toast(kept ? "Drafts added, except where you had started typing. Check every fact." : "Drafts added. Check every fact before you use them.", {
+      label: "Undo", run: () => put((d) => ({ fields: { ...d.fields, ...Object.fromEntries(Object.keys(fresh).map((k) => [k, before[k] ?? []])) } })),
+    });
   };
   const brief = { name: w.name, offer: w.offer, audience: w.audience, proof: w.proof, customerWords: w.customerWords, avoid: w.avoid, goal: saved.goal };
   const thin = [!w.offer.trim() && "what you sell", !w.proof.trim() && "what you can prove", !w.customerWords.trim() && "words customers use"].filter(Boolean) as string[];
@@ -55,11 +64,12 @@ function Editor({ format }: { format: FormatDef }) {
   async function write() {
     setBusy(true);
     setProblem(null);
+    const before = saved.fields;
     try {
       const res = await fetch("/api/ai/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: format.id, brief }) });
       const data = (await res.json().catch(() => ({}))) as { fields?: Record<string, string[]>; error?: string };
       if (!res.ok || !data.fields) throw new Error(data.error ?? "The writer did not answer. Try again in a minute.");
-      fill(data.fields);
+      fill(data.fields, before);
     } catch (e) {
       setProblem(e instanceof TypeError ? "No connection. Your text is safe. Try again when you are back online." : (e as Error).message);
     } finally {
@@ -72,7 +82,7 @@ function Editor({ format }: { format: FormatDef }) {
       <div className="space-y-8">
         <section aria-label="Brief" className="panel p-5 sm:p-7">
           <Field label="What should the reader do?" help="One action. Call, wishlist, order, reply.">
-            {(p) => <Input {...p} maxLength={300} value={saved.goal} onChange={(e) => put({ goal: e.target.value })} />}
+            {(p) => <Input {...p} maxLength={300} value={saved.goal} onChange={(e) => put(() => ({ goal: e.target.value }))} />}
           </Field>
           {thin.length > 0 && (
             <p className="type-small mt-3 text-soft">Drafts will be vague until you add {thin.length > 1 ? `${thin.slice(0, -1).join(", ")} and ${thin.at(-1)}` : thin[0]}. <Link href="/app/settings#story" className="link">Add it</Link></p>
@@ -86,7 +96,7 @@ function Editor({ format }: { format: FormatDef }) {
           {ai === "sign-in" && <p className="type-small mt-3 text-soft"><Link href="/app/settings#account" className="link">Sign in</Link> to have drafts written here.</p>}
           {problem && <Note kind="bad" className="mt-4"><span role="alert">{problem}</span></Note>}
         </section>
-        {format.fields.map((f) => <FieldEditor key={f.key} field={f} format={format} values={saved.fields[f.key] ?? []} onChange={(v) => put({ fields: { ...saved.fields, [f.key]: v } })} />)}
+        {format.fields.map((f) => <FieldEditor key={f.key} field={f} format={format} values={saved.fields[f.key] ?? []} onChange={(v) => put((d) => ({ fields: { ...d.fields, [f.key]: v } }))} />)}
         <section aria-labelledby="rules">
           <h2 id="rules" className="type-head">What works in this format</h2>
           <ul className="measure mt-2 list-disc space-y-1.5 pl-5">{format.rules.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -103,7 +113,7 @@ function Editor({ format }: { format: FormatDef }) {
           {channelById(format.channel).models.includes(w.model) && <ButtonLink look="plain" small href={`/app/bets/new?channel=${format.channel}`}>Test it as a bet</ButtonLink>}
         </div>
       </aside>
-      <PasteDialog open={pasting} onClose={() => setPasting(false)} format={format} onFields={fill} />
+      <PasteDialog open={pasting} onClose={() => setPasting(false)} format={format} onFields={(f) => fill(f, saved.fields)} />
     </div>
   );
 }

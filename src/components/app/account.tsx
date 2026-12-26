@@ -1,9 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Choice, Dialog, Field, Input, Note, useToast } from "@/components/ui";
 import { authClient, authMessage, refreshMe, useMe } from "@/lib/account";
+import { shortDate } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { syncNow, unsaved, useSync } from "@/lib/sync";
+import { today as localDay } from "@/lib/workspace";
 
 export function Account() {
   const { me, failed } = useMe();
@@ -13,7 +15,9 @@ export function Account() {
       {!me ? <p className="mt-1 text-soft">{failed ? "Could not reach the server. Your work is still saved in this browser." : "Checking…"}</p>
         : !me.cloud ? <p className="measure mt-1 text-soft">This copy of Thresh runs without accounts. Everything you enter stays in this browser and is never sent anywhere, unless you use the built-in writer.</p>
           : me.down ? <Note kind="warn" className="mt-3">Accounts are not answering right now. Your work is still saved in this browser and will sync later.</Note>
-            : me.user ? <SignedIn email={me.user.email} /> : <SignIn canReset={me.reset} />}
+            : me.user ? <SignedIn email={me.user.email} />
+              : me.home && me.home !== window.location.origin ? <p className="measure mt-1 text-soft">Accounts work at this site&apos;s main address. <a className="link" href={`${me.home}/app/settings#account`}>Open it there</a> to sign in. What you have here can go with you as a backup.</p>
+                : <SignIn canReset={me.reset} />}
     </section>
   );
 }
@@ -73,8 +77,10 @@ function SignIn({ canReset }: { canReset: boolean }) {
 
 function SignedIn({ email }: { email: string }) {
   const { state, message } = useSync();
-  const [asking, setAsking] = useState<"out" | "delete" | null>(null);
+  const [asking, setAsking] = useState<"out" | "delete" | "password" | null>(null);
   const [password, setPassword] = useState("");
+  const [next, setNext] = useState("");
+  const [round, setRound] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -85,7 +91,7 @@ function SignedIn({ email }: { email: string }) {
       const { error: bad } = await authClient().signOut();
       if (bad) return toast("Could not sign out. Check your connection.");
       // The next person at this computer should not see it.
-      useStore.getState().clearAccount();
+      useStore.getState().leaveAccount();
       useSync.setState({ state: "idle" });
       setAsking(null);
       await refreshMe();
@@ -101,9 +107,37 @@ function SignedIn({ email }: { email: string }) {
       <p>Signed in as <strong className="break-all">{email}</strong>. <span className="text-soft">{state === "saved" ? "Everything is saved." : state === "error" ? message : state === "offline" ? "You are offline." : ""}</span></p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Button look="plain" disabled={busy} onClick={() => void out(false)}>Sign out</Button>
+        <Button look="plain" onClick={() => { setPassword(""); setNext(""); setError(null); setAsking("password"); }}>Change password</Button>
         <Button look="danger" onClick={() => { setPassword(""); setError(null); setAsking("delete"); }}>Delete my account</Button>
       </div>
       <p className="type-small mt-3 text-soft">Signing out removes your synced businesses from this browser. They stay on your account.</p>
+      <Devices key={round} />
+      <Dialog open={asking === "password"} onClose={() => setAsking(null)} title="Change your password">
+        <form noValidate onSubmit={async (e) => {
+          e.preventDefault();
+          if (next.length < 10) return setError("Use at least 10 characters for the new password.");
+          setBusy(true);
+          setError(null);
+          try {
+            const { error: bad } = await authClient().changePassword({ currentPassword: password, newPassword: next, revokeOtherSessions: true });
+            if (bad) return setError(authMessage(bad));
+            setAsking(null);
+            setRound((r) => r + 1);
+            toast("Password changed. Other devices are signed out.");
+          } catch {
+            setError("No connection. Your password has not changed.");
+          } finally {
+            setBusy(false);
+          }
+        }}>
+          <div className="grid gap-5">
+            <Field label="Current password">{(p) => <Input {...p} type="password" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+            <Field label="New password" help="At least 10 characters. Every other device is signed out.">{(p) => <Input {...p} type="password" autoComplete="new-password" maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />}</Field>
+          </div>
+          {error && <p role="alert" className="mt-3 font-[600] text-bad">{error}</p>}
+          <Button type="submit" className="mt-6" disabled={busy || !password || !next}>Change password</Button>
+        </form>
+      </Dialog>
       <Dialog open={asking === "out"} onClose={() => setAsking(null)} title="Some changes are not saved yet">
         <p>The latest changes have not reached your account. Signing out now would lose them.</p>
         <div className="mt-6 flex flex-wrap gap-3"><Button onClick={() => { setAsking(null); void out(false); }}>Try again</Button><Button look="danger" onClick={() => void out(true)}>Sign out and lose them</Button></div>
@@ -116,7 +150,7 @@ function SignedIn({ email }: { email: string }) {
           try {
             const { error: bad } = await authClient().deleteUser({ password });
             if (bad) return setError(authMessage(bad));
-            useStore.getState().clearAccount();
+            useStore.getState().leaveAccount();
             useSync.setState({ state: "idle" });
             setAsking(null);
             await refreshMe();
@@ -133,6 +167,51 @@ function SignedIn({ email }: { email: string }) {
           <div className="mt-6 flex flex-wrap gap-3"><Button type="submit" look="danger" disabled={busy || !password}>Delete everything</Button><Button look="plain" onClick={() => setAsking(null)}>Keep my account</Button></div>
         </form>
       </Dialog>
+    </div>
+  );
+}
+
+interface Device { id: string; name: string; seen: string }
+const nameOf = (agent = "") => {
+  const browser = [["Edg", "Edge"], ["OPR", "Opera"], ["Firefox", "Firefox"], ["Chrome", "Chrome"], ["CriOS", "Chrome"], ["Safari", "Safari"]].find(([k]) => agent.includes(k))?.[1] ?? "A browser";
+  const on = [["iPhone", "iPhone"], ["iPad", "iPad"], ["Android", "Android"], ["Windows", "Windows"], ["Mac OS", "Mac"], ["Linux", "Linux"]].find(([k]) => agent.includes(k))?.[1];
+  return on ? `${browser} on ${on}` : browser;
+};
+
+/** Everywhere this account is signed in, and a way to end the rest. */
+function Devices() {
+  const [list, setList] = useState<Device[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  useEffect(() => {
+    let live = true;
+    void authClient().listSessions().then(({ data }) => {
+      if (live && data) setList(data.map((s) => ({ id: s.id, name: nameOf(s.userAgent ?? ""), seen: localDay(new Date(s.updatedAt)) })));
+    }).catch(() => { /* Only a convenience. The rest of the page still works. */ });
+    return () => { live = false; };
+  }, []);
+  if (!list?.length) return null;
+  return (
+    <div className="mt-6 border-t border-line pt-5">
+      <h3 className="type-sub">Signed in on {list.length === 1 ? "this device only" : `${list.length} devices`}</h3>
+      {list.length > 1 && (
+        <>
+          <ul className="type-small mt-2 space-y-1 text-soft">{list.map((d) => <li key={d.id}>{d.name}, last used {shortDate(d.seen, true)}</li>)}</ul>
+          <Button look="plain" small className="mt-3" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              const { error } = await authClient().revokeOtherSessions();
+              if (error) return toast(authMessage(error));
+              setList((x) => x && x.slice(0, 1));
+              toast("Every other device is signed out");
+            } catch {
+              toast("No connection. Nothing has changed.");
+            } finally {
+              setBusy(false);
+            }
+          }}>Sign out everywhere else</Button>
+        </>
+      )}
     </div>
   );
 }

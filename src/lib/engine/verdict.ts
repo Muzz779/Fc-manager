@@ -79,7 +79,7 @@ export function decide(input: VerdictInput): { kind: VerdictKind; probGood: numb
 }
 
 export function judge(input: VerdictInput): Verdict {
-  const { cost, conversions, targetCost } = input;
+  const { cost, conversions } = input;
   const { shape, rate } = belief(input);
   const { kind, probGood } = decide(input);
   const costAt = (p: number) => 1 / gammaQuantile(shape, rate, 1 - p);

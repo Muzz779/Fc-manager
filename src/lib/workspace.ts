@@ -123,8 +123,7 @@ export const defaultTargetCost = (w: Workspace, channel?: ChannelId) =>
 
 export const newId = () => crypto.randomUUID().slice(0, 13);
 
-export function today(): string {
-  const d = new Date();
+export function today(d = new Date()): string {
   return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 }
 

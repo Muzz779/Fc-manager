@@ -15,8 +15,10 @@ import { count, number, outOf50, shortDate, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
 import { MAX_ENTRIES, judgeBet, needsPrice, newId, today, type Bet, type BetEntry } from "@/lib/workspace";
 
-const patchBet = (id: string, fn: (b: Bet) => Partial<Bet>) =>
-  edit((w) => ({ bets: w.bets.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)) }));
+/** Pass the business when the change can come late, as an Undo does. */
+const patchBet = (id: string, fn: (b: Bet) => Partial<Bet>, business?: string) =>
+  edit((w) => ({ bets: w.bets.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)) }), business);
+const byDate = (list: BetEntry[]) => list.sort((a, z) => a.date.localeCompare(z.date)).slice(-MAX_ENTRIES);
 
 export function BetScreen() {
   const { id } = useParams<{ id: string }>();
@@ -127,7 +129,7 @@ function Detail({ bet }: { bet: Bet }) {
           const at = w.bets.findIndex((b) => b.id === bet.id);
           edit((x) => ({ bets: x.bets.filter((b) => b.id !== copy.id) }));
           router.push("/app/bets");
-          toast(`Deleted “${copy.name}”`, { label: "Undo", run: () => edit((x) => ({ bets: [...x.bets.slice(0, at), copy, ...x.bets.slice(at)] })) });
+          toast(`Deleted “${copy.name}”`, { label: "Undo", run: () => edit((x) => ({ bets: x.bets.toSpliced(at, 0, copy) }), w.id) });
         }}>Delete this bet</Button>
         <p className="type-small mt-2 text-soft">Its results will stop shaping your forecast.</p>
       </div>
@@ -135,12 +137,13 @@ function Detail({ bet }: { bet: Bet }) {
       <EndDialog bet={bet} outcome={ended ? kind : v.kind} open={ending} onClose={() => setEnding(false)} />
       <CsvImport open={importing} onClose={() => setImporting(false)} eventMany={many} onRows={(rows) => {
         const days = new Set(rows.map((r) => r.date));
-        const before = bet.entries;
+        const ids = new Set(rows.map((r) => `day-${r.date}`));
+        const replaced = bet.entries.filter((e) => days.has(e.date));
         patchBet(bet.id, (b) => ({
           // Named by day, so the same report imported on two devices stays one set of results.
-          entries: [...b.entries.filter((e) => !days.has(e.date)), ...rows.map((r) => ({ id: `day-${r.date}`, hours: 0, ...r }))].sort((a, z) => a.date.localeCompare(z.date)).slice(-MAX_ENTRIES),
+          entries: byDate([...b.entries.filter((e) => !days.has(e.date)), ...rows.map((r) => ({ id: `day-${r.date}`, hours: 0, ...r }))]),
         }));
-        toast(`Imported ${count(rows.length, "day", "days")}`, { label: "Undo", run: () => patchBet(bet.id, () => ({ entries: before })) });
+        toast(`Imported ${count(rows.length, "day", "days")}`, { label: "Undo", run: () => patchBet(bet.id, (b) => ({ entries: byDate([...b.entries.filter((e) => !ids.has(e.id)), ...replaced]) }), w.id) });
       }} />
     </>
   );
@@ -165,7 +168,7 @@ function LogForm({ bet, effort }: { bet: Bet; effort: boolean }) {
       if (!f.cost && !f.hours && !f.conversions && !f.clicks) return setError("Fill in at least one number");
       if (bet.entries.length >= MAX_ENTRIES) return setError(`This bet already holds ${MAX_ENTRIES} results, which is the most it can. End it and start a new one.`);
       const entry: BetEntry = { id: newId(), date: f.date, cost: f.cost ?? 0, hours: f.hours ?? 0, clicks: f.clicks ?? 0, conversions: f.conversions ?? 0 };
-      patchBet(bet.id, (b) => ({ entries: [...b.entries, entry].sort((a, z) => a.date.localeCompare(z.date)) }));
+      patchBet(bet.id, (b) => ({ entries: byDate([...b.entries, entry]) }));
       setF(blank()); setRound((r) => r + 1); setError(null);
       toast("Results added");
     }}>
@@ -184,7 +187,7 @@ function LogForm({ bet, effort }: { bet: Bet; effort: boolean }) {
 }
 
 function EntryTable({ bet }: { bet: Bet }) {
-  const { model, m } = useBusiness();
+  const { w, model, m } = useBusiness();
   const toast = useToast();
   const [all, setAll] = useState(false);
   const rows = [...bet.entries].reverse();
@@ -205,9 +208,8 @@ function EntryTable({ bet }: { bet: Bet }) {
             <tr key={e.id} className="border-b border-line text-right">
               <th scope="row" className="py-2 text-left font-[600]">{shortDate(e.date, true)}</th><td>{m(e.cost)}</td>{hours && <td>{number(e.hours)}</td>}<td>{number(e.clicks)}</td><td>{number(e.conversions)}</td>
               <td className="no-print"><button type="button" className="type-small px-2 py-1.5 text-blue hover:underline" aria-label={`Remove ${shortDate(e.date)}`} onClick={() => {
-                const before = bet.entries;
                 patchBet(bet.id, (b) => ({ entries: b.entries.filter((x) => x.id !== e.id) }));
-                toast(`Removed ${shortDate(e.date)}`, { label: "Undo", run: () => patchBet(bet.id, () => ({ entries: before })) });
+                toast(`Removed ${shortDate(e.date)}`, { label: "Undo", run: () => patchBet(bet.id, (b) => ({ entries: byDate([...b.entries.filter((x) => x.id !== e.id), e]) }), w.id) });
               }}>Remove</button></td>
             </tr>
           ))}

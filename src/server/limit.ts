@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { db } from "./db";
 import { cloudOn } from "./env";
+import { purge } from "./purge";
 
 const memory = new Map<string, { starts: number; used: number }>();
 
@@ -14,7 +15,7 @@ export async function allow(bucket: string, max: number, windowSeconds: number):
        on conflict (bucket, starts) do update set used = usage_count.used + 1 returning used`,
       [bucket, starts],
     );
-    if (Math.random() < 0.01) void db().query("delete from usage_count where starts < now() - interval '2 days'").catch(() => {});
+    purge(db());
     return rows[0].used <= max;
   }
   if (memory.size > 5000) for (const [k, v] of memory) if (v.starts < Date.now() / 1000 - 2 * 86400) memory.delete(k);

@@ -2,7 +2,7 @@
 import { createAuthClient } from "better-auth/client";
 import { create } from "zustand";
 
-export interface Me { cloud: boolean; reset: boolean; down: boolean; ai: "on" | "off" | "sign-in"; user: { id: string; email: string } | null }
+export interface Me { cloud: boolean; reset: boolean; down: boolean; ai: "on" | "off" | "sign-in"; user: { id: string; email: string } | null; home: string | null }
 interface MeState { me: Me | null; failed: boolean }
 /** What this site can do and who is signed in. Null until the first answer. */
 export const useMe = create<MeState>(() => ({ me: null, failed: false }));
@@ -33,6 +33,8 @@ export function authMessage(e: { code?: string; status?: number; message?: strin
     case "PASSWORD_TOO_SHORT": return "Use at least 10 characters.";
     case "PASSWORD_TOO_LONG": return "Use 128 characters or fewer.";
     case "INVALID_PASSWORD": return "That password is not right.";
+    case "INVALID_ORIGIN":
+    case "MISSING_OR_NULL_ORIGIN": return "Accounts only work at this site's main address. Open it there and try again.";
     case "INVALID_TOKEN": return "This link has expired or was already used. Ask for a new one.";
   }
   if (e?.status === 429) return "Too many tries. Wait a few minutes, then try again.";

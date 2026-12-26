@@ -6,7 +6,9 @@ import { MODELS } from "@/lib/engine/models";
 import { money, shortDate } from "@/lib/format";
 import type { Workspace } from "@/lib/workspace";
 
-type Edit = (patch: Partial<Workspace>) => void;
+/** A change, or a way to work one out from the current state when the answer arrives late. */
+export type Change = Partial<Workspace> | ((w: Workspace) => Partial<Workspace>);
+type Edit = (change: Change) => void;
 export const symbolOf = (currency: string) => money(0, currency).replace(/[\d.,\s]/g, "");
 
 /** Today's rate if it can be had, otherwise the one shipped with the app. */
@@ -29,7 +31,7 @@ export function CurrencyField({ w, onChange }: { w: Workspace; onChange: Edit })
         <Select {...p} value={w.currency} onChange={(e) => {
           const currency = e.target.value;
           onChange({ currency, fx: CURRENCIES.find((c) => c.code === currency)?.fx ?? 1 });
-          void liveRate(currency).then((fx) => onChange({ currency, fx }));
+          void liveRate(currency).then((fx) => onChange((now) => (now.currency === currency ? { fx } : {})));
         }}>
           {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
         </Select>

@@ -21,6 +21,9 @@ async function start(page: Page, name: string) {
   await expect(page).toHaveURL(/\/app\/forecast/);
 }
 const saved = (page: Page) => expect(page.getByText("Saved to your account").first()).toBeVisible();
+const rows = async (page: Page) => (await page.evaluate(async () => (await (await fetch("/api/sync")).json()).changed ?? []) as { id: string; data: Record<string, unknown> }[]);
+/** The first tab only learns of a change of account when it next talks to the server. */
+const signOutElsewhere = (page: Page) => page.evaluate(() => fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status));
 const device = async (browser: Browser) => (await browser.newContext()).newPage();
 
 test("work made before signing up follows the owner to another device, both ways", async ({ browser }) => {
@@ -137,4 +140,110 @@ test("the writer and the assistant work for a signed-in owner", async ({ browser
   const log = page.getByRole("log");
   await expect(log.getByRole("listitem")).toHaveCount(2);
   await expect(log.locator("strong")).toHaveText("1 enquiry");
+});
+
+test("a device left open catches up by itself, and never undoes newer work", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const email = address("idle");
+  const one = await device(browser);
+  await start(one, "Idle Bakery");
+  await join(one, email, "Create account");
+  await saved(one);
+  const two = await device(browser);
+  await two.goto("/app");
+  await join(two, email, "Sign in");
+  await expect(two.locator("select").first()).toContainText("Idle Bakery");
+
+  // One changes the offer. Two, still open on the old copy, changes something else.
+  await one.goto("/app/settings");
+  await one.getByLabel("What do you sell?").fill("Sourdough by bicycle");
+  await one.getByLabel("What do you sell?").blur();
+  await one.waitForTimeout(3000);
+  await two.getByRole("textbox", { name: "Name", exact: true }).fill("Idle Bakery Two");
+  await two.getByRole("textbox", { name: "Name", exact: true }).blur();
+  await two.waitForTimeout(3000);
+  const [row] = await rows(two);
+  expect(row.data).toMatchObject({ name: "Idle Bakery Two", offer: "Sourdough by bicycle" });
+  // Nobody touches the first device. It still hears about the new name.
+  await expect(one.locator("select").first()).toContainText("Idle Bakery Two", { timeout: 60_000 });
+});
+
+test("work that never reached one account is not given to the next, and comes back to its owner", async ({ browser }) => {
+  const ann = address("ann"), ben = address("ben");
+  const page = await device(browser);
+  await start(page, "Ann Private");
+  await join(page, ann, "Create account");
+  await saved(page);
+  // The session ends without this page being told, and Ann keeps typing.
+  expect(await signOutElsewhere(page)).toBe(200);
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Ann Unsaved");
+  await page.getByRole("textbox", { name: "Name", exact: true }).blur();
+  await expect(page.getByText(/You were signed out/).first()).toBeVisible();
+
+  await join(page, ben, "Create account");
+  await expect(page.getByText(ben)).toBeVisible();
+  await expect(page.getByText("This browser holds work from another account.")).toBeVisible();
+  expect(await rows(page)).toEqual([]);
+  await expect(page.locator("body")).not.toContainText("Ann Unsaved");
+
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByText("Signed out", { exact: true })).toBeVisible();
+  await join(page, ann, "Sign in");
+  await expect.poll(async () => (await rows(page))[0]?.data.name).toBe("Ann Unsaved");
+});
+
+test("an old tab does not save one person's work into another's account", async ({ browser }) => {
+  const context = await browser.newContext();
+  const old = await context.newPage();
+  await start(old, "Old Tab");
+  await join(old, address("old"), "Create account");
+  await saved(old);
+  const other = await browser.newContext();
+  const fresh = await other.newPage();
+  await fresh.goto("/app");
+  await join(fresh, address("fresh"), "Create account");
+  await expect(fresh.getByText(/Signed in as/)).toBeVisible();
+  // The browser now belongs to someone else, but the old tab still thinks otherwise.
+  await context.clearCookies();
+  await context.addCookies(await other.cookies());
+  await old.getByRole("textbox", { name: "Name", exact: true }).fill("Old Tab Changed");
+  await old.getByRole("textbox", { name: "Name", exact: true }).blur();
+  await old.waitForTimeout(4000);
+  expect(await rows(fresh)).toEqual([]);
+  expect(await old.evaluate(() => localStorage.getItem("thresh-v1"))).toContain("Old Tab Changed");
+});
+
+test("other devices are listed and can be signed out, and the password can be changed", async ({ browser }) => {
+  const email = address("devices");
+  const one = await device(browser), two = await device(browser);
+  await one.goto("/app"); await join(one, email, "Create account");
+  await expect(one.getByText("Signed in on this device only")).toBeVisible();
+  await two.goto("/app"); await join(two, email, "Sign in");
+  await expect(two.getByText("Signed in on 2 devices")).toBeVisible();
+  await two.getByRole("button", { name: "Sign out everywhere else" }).click();
+  await expect(two.getByText("Signed in on this device only")).toBeVisible();
+  expect(await one.evaluate(async () => (await fetch("/api/sync")).status)).toBe(401);
+
+  await two.getByRole("button", { name: "Change password" }).click();
+  const box = two.getByRole("dialog");
+  await box.getByLabel("Current password").fill("wrong-password-here");
+  await box.getByLabel("New password").fill("a-much-better-one");
+  await box.getByRole("button", { name: "Change password" }).click();
+  await expect(box.getByText("That password is not right.")).toBeVisible();
+  await box.getByLabel("Current password").fill(PASSWORD);
+  await box.getByRole("button", { name: "Change password" }).click();
+  await expect(two.getByText("Password changed.")).toBeVisible();
+  await join(one, email, "Sign in");
+  await expect(one.getByText("That email and password do not match")).toBeVisible();
+});
+
+test("the account endpoints refuse oversized requests and passwordless deletion", async ({ browser }) => {
+  const page = await device(browser);
+  await page.goto("/app");
+  await join(page, address("limits"), "Create account");
+  await expect(page.getByText(/Signed in as/)).toBeVisible();
+  const post = (path: string, body: unknown) => page.evaluate(async ([p, b]) => (await fetch(`/api/auth/${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: b })).status, [path, JSON.stringify(body)] as const);
+  expect(await post("sign-up/email", { email: address("big"), password: PASSWORD, name: "x".repeat(50_000) })).toBe(413);
+  expect(await post("delete-user", {})).toBe(400);
+  expect(await page.evaluate(async () => (await fetch("/api/sync")).status)).toBe(200);
 });

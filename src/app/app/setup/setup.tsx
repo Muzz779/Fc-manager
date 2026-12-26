@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CurrencyField, MeansFields, StoryFields, VariantField } from "@/components/app/details";
+import { CurrencyField, MeansFields, StoryFields, VariantField, type Change } from "@/components/app/details";
 import { NumbersEditor } from "@/components/app/numbers";
 import { Grains } from "@/components/grains";
 import { Button, Field, Input } from "@/components/ui";
@@ -43,7 +43,7 @@ export function Setup() {
     requestAnimationFrame(() => { window.scrollTo({ top: 0 }); head.current?.focus({ preventScroll: true }); });
   };
   if (!w) return <div className="h-96" aria-busy />;
-  const patch = (p: Partial<Workspace>) => setW((x) => x && { ...x, ...p });
+  const patch = (p: Change) => setW((x) => x && { ...x, ...(typeof p === "function" ? p(x) : p) });
   const noName = !w.name.trim();
 
   return (
@@ -53,9 +53,10 @@ export function Setup() {
         e.preventDefault();
         if (step === 0 && noName) { setTried(true); document.getElementById("setup-name")?.querySelector("input")?.focus(); return; }
         if (step < 2) return go(step + 1);
-        sessionStorage.removeItem(DRAFT);
         const now = Date.now();
-        add({ ...w, name: w.name.trim(), createdAt: now, updatedAt: now });
+        // Refused only if something in it is far too long. The draft stays, and the shell says why.
+        if (!add({ ...w, name: w.name.trim(), createdAt: now, updatedAt: now })) return;
+        sessionStorage.removeItem(DRAFT);
         router.push("/app/forecast");
       }}
     >

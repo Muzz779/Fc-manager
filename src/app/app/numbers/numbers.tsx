@@ -1,5 +1,5 @@
 "use client";
-import { MeansFields, VariantField } from "@/components/app/details";
+import { MeansFields, VariantField, type Change } from "@/components/app/details";
 import { NumbersEditor } from "@/components/app/numbers";
 import { Button, ButtonLink, Note, PageHead } from "@/components/ui";
 import { MODELS } from "@/lib/engine/models";
@@ -10,7 +10,7 @@ import { seenRate } from "@/lib/today";
 export function Numbers() {
   const w = useWorkspace();
   const seen = seenRate(w);
-  const patch = (p: Partial<typeof w>) => edit(() => p);
+  const patch = (p: Change) => edit(typeof p === "function" ? p : () => p, w.id);
   return (
     <>
       <PageHead title="Your numbers" actions={<ButtonLink look="plain" href="/app/forecast">See the forecast</ButtonLink>}>

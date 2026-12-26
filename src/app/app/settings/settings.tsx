@@ -2,21 +2,22 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Account } from "@/components/app/account";
-import { CurrencyField, RATE_NOTE, StoryFields } from "@/components/app/details";
+import { CurrencyField, RATE_NOTE, StoryFields, type Change } from "@/components/app/details";
 import { Button, Dialog, Field, Input, Note, PageHead, useToast } from "@/components/ui";
 import { download } from "@/lib/download";
 import { slug } from "@/lib/links";
 import { edit, useStore } from "@/lib/store";
-import { backupSchema, today, type Workspace } from "@/lib/workspace";
+import { backupSchema, today } from "@/lib/workspace";
 
 export function Settings() {
-  const { workspaces, activeId, importAll, remove } = useStore();
+  const { workspaces, activeId, importAll, remove, unreadable, forgetUnreadable, held, forgetHeld } = useStore();
   const w = activeId ? workspaces[activeId] : undefined;
   const router = useRouter();
   const toast = useToast();
   const [deleting, setDeleting] = useState(false);
+  const [dropping, setDropping] = useState<"held" | "unreadable" | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const patch = (p: Partial<Workspace>) => edit(() => p);
+  const patch = (p: Change) => edit(typeof p === "function" ? p : () => p, w?.id);
   const list = Object.values(workspaces);
 
   async function read(file: File) {
@@ -65,6 +66,21 @@ export function Settings() {
               <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
             </label>
           </div>
+          {unreadable.length > 0 && (
+            <Note kind="warn" className="mt-5">
+              <p><strong>{unreadable.length === 1 ? "One business" : `${unreadable.length} businesses`} could not be opened.</strong> The saved copy is damaged, or came from a newer version. If you have an account, the last copy saved to it has been fetched again. The damaged copy is still here, so nothing has been thrown away.</p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                <Button look="plain" small onClick={() => download(`thresh-damaged-${today()}.json`, JSON.stringify(unreadable, null, 1), "application/json")}>Download the damaged copy</Button>
+                <Button look="quiet" small onClick={() => setDropping("unreadable")}>Remove it</Button>
+              </div>
+            </Note>
+          )}
+          {Object.keys(held).length > 0 && (
+            <Note kind="warn" className="mt-5">
+              <p><strong>This browser holds work from another account.</strong> It had not been saved when that account was signed out. It comes back when that account signs in here again. Nobody else can open it from Thresh.</p>
+              <Button look="quiet" small className="mt-2" onClick={() => setDropping("held")}>Remove it</Button>
+            </Note>
+          )}
           {importError && <Note kind="bad" className="mt-4"><span role="alert">{importError}</span></Note>}
         </section>
         {w && (
@@ -75,6 +91,13 @@ export function Settings() {
           </section>
         )}
       </div>
+      <Dialog open={!!dropping} onClose={() => setDropping(null)} title={dropping === "held" ? "Remove the other account's work?" : "Remove the damaged copy?"}>
+        <p>{dropping === "held" ? "Changes that never reached that account will be lost for good. What it had already saved is safe." : "Download it first if there is any chance you want it. This cannot be undone."}</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Button look="danger" onClick={() => { if (dropping === "held") forgetHeld(); else forgetUnreadable(); setDropping(null); toast("Removed"); }}>Remove it</Button>
+          <Button look="plain" onClick={() => setDropping(null)}>Keep it</Button>
+        </div>
+      </Dialog>
       {w && (
         <Dialog open={deleting} onClose={() => setDeleting(false)} title={`Delete ${w.name}?`}>
           <p>This removes {w.bets.length ? `${w.bets.length} bet${w.bets.length === 1 ? "" : "s"} and everything else` : "everything"} saved for {w.name}. This cannot be undone.</p>

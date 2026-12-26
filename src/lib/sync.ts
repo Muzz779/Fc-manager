@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import { refreshMe, useMe } from "./account";
 import { mergeWorkspaces } from "./merge";
-import { useStore } from "./store";
+import { isChanged, useStore } from "./store";
 import { workspaceSchema, type Workspace } from "./workspace";
 
 export type SyncState = "idle" | "saving" | "saved" | "offline" | "error" | "signed-out";
@@ -11,43 +11,45 @@ export const useSync = create<{ state: SyncState; message?: string }>(() => ({ s
 class SignedOut extends Error {}
 class Refused extends Error {}
 
+/** Whose work this run is saving. The server refuses it if the browser has since signed in as someone else. */
+let acting = "";
 async function call(path: string, init?: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(path, { cache: "no-store", ...init, headers: { ...(init?.body ? { "content-type": "application/json" } : {}) } });
+  const res = await fetch(path, { cache: "no-store", ...init, headers: { "x-account": acting, ...(init?.body ? { "content-type": "application/json" } : {}) } });
   if (res.status === 401) throw new SignedOut();
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok && res.status !== 409 && res.status !== 404) throw new Refused(typeof body.error === "string" ? body.error : "The account could not be reached.");
   return { status: res.status, body };
 }
 
-const changed = (w: Workspace) => {
-  const mark = useStore.getState().sync[w.id];
-  return !w.example && (!mark || w.updatedAt > mark.pushedAt);
-};
+const changed = (w: Workspace) => isChanged(w, useStore.getState().sync[w.id]);
 export const unsaved = () => {
   const s = useStore.getState();
   return s.gone.length > 0 || Object.values(s.workspaces).some(changed);
 };
 
+/** Takes in the account's copy, on top of anything changed here since the two last agreed. */
+function take(id: string, version: number, data: unknown): boolean {
+  const s = useStore.getState();
+  const parsed = workspaceSchema.safeParse(data);
+  if (!parsed.success || parsed.data.id !== id) return false;
+  const theirs = parsed.data;
+  const mine = s.workspaces[id];
+  if (!mine || !changed(mine)) s.settle(theirs, { version, pushedAt: theirs.updatedAt });
+  else s.settle(mergeWorkspaces(mine, theirs, s.sync[id]?.base), { version, pushedAt: 0, base: theirs });
+  return true;
+}
+
 async function pull() {
   const s = () => useStore.getState();
   const have = Object.entries(s().sync).map(([id, m]) => `${id}:${m.version}`).join(",");
   const { body } = await call(`/api/sync?have=${encodeURIComponent(have)}`);
-  const list = body.list as { id: string; version: number }[];
-  for (const row of body.changed as { id: string; version: number; data: unknown }[]) {
-    if (s().gone.includes(row.id)) continue;
-    const parsed = workspaceSchema.safeParse(row.data);
-    if (!parsed.success) continue;
-    const mine = s().workspaces[row.id];
-    const mark = { version: row.version, pushedAt: parsed.data.updatedAt };
-    if (!mine || !changed(mine)) s().settle(parsed.data, mark);
-    else s().settle(mergeWorkspaces(mine, parsed.data), { version: row.version, pushedAt: 0 });
-  }
-  const there = new Set(list.map((r) => r.id));
+  for (const row of body.changed as { id: string; version: number; data: unknown }[]) if (!s().gone.includes(row.id)) take(row.id, row.version, row.data);
+  const there = new Set((body.list as { id: string }[]).map((r) => r.id));
   for (const id of Object.keys(s().sync)) {
     if (there.has(id)) continue;
     const mine = s().workspaces[id];
     // Deleted on another device. Keep it only if it was worked on here since.
-    if (mine && changed(mine)) s().pushed(id, { version: 0, pushedAt: 0 });
+    if (mine && changed(mine)) s().resend(id);
     else s().drop(id);
   }
 }
@@ -56,35 +58,45 @@ async function push(id: string, tries = 0): Promise<void> {
   const s = useStore.getState();
   const w = s.workspaces[id];
   if (!w) return;
-  const baseVersion = s.sync[id]?.version ?? 0;
-  const { status, body } = await call(`/api/sync/${id}`, { method: "PUT", body: JSON.stringify({ baseVersion, data: w }) });
-  if (status === 200) return s.pushed(id, { version: body.version as number, pushedAt: w.updatedAt });
+  const { status, body } = await call(`/api/sync/${id}`, { method: "PUT", body: JSON.stringify({ baseVersion: s.sync[id]?.version ?? 0, data: w }) });
+  if (status === 200) return useStore.getState().pushed(w, body.version as number);
   if (tries >= 3) throw new Refused("Another device keeps changing this. It will try again soon.");
-  if (status === 404) s.pushed(id, { version: 0, pushedAt: 0 });
-  else {
-    const theirs = workspaceSchema.parse(body.data);
-    const mine = useStore.getState().workspaces[id];
-    if (!mine) return;
-    s.settle(mergeWorkspaces(mine, theirs), { version: body.version as number, pushedAt: 0 });
-  }
+  if (status === 404) useStore.getState().resend(id);
+  else if (!useStore.getState().workspaces[id]) return;
+  else if (!take(id, body.version as number, body.data)) throw new Refused("The copy on your account needs a newer version of this page. Reload to get it.");
   return push(id, tries + 1);
 }
 
 async function run() {
-  const me = useMe.getState().me;
+  let me = useMe.getState().me;
   if (!me?.user) return;
   const s = () => useStore.getState();
-  // Someone else used this browser before and never signed out. Their copies must not reach this account.
-  if (s().account && s().account !== me.user.id) s().clearAccount();
-  if (s().account !== me.user.id) s().setAccount(me.user.id);
+  // This tab may be behind: somebody else can have signed in from another one. Ask before moving anything.
+  if (s().account && s().account !== me.user.id) {
+    me = await refreshMe();
+    if (!me) return useSync.setState({ state: "offline" });
+    if (!me.user) return useSync.setState({ state: "signed-out" });
+  }
+  const user = me.user!;
+  acting = user.id;
+  s().enterAccount(user.id);
   useSync.setState({ state: "saving" });
+  // One business the account will not take must not hold up the rest.
+  const problems: string[] = [];
+  const each = async (name: string, job: () => Promise<unknown>) => {
+    try { await job(); } catch (e) { if (!(e instanceof Refused)) throw e; problems.push(name ? `${name}: ${e.message}` : e.message); }
+  };
   try {
     await pull();
-    for (const id of [...s().gone]) { await call(`/api/sync/${id}`, { method: "DELETE" }); s().settleGone(id); }
-    for (const w of Object.values(s().workspaces)) if (changed(w)) await push(w.id);
-    useSync.setState({ state: "saved", message: undefined });
+    for (const id of [...s().gone]) await each("", async () => { await call(`/api/sync/${id}`, { method: "DELETE" }); s().settleGone(id); });
+    for (const w of Object.values(s().workspaces)) if (changed(w)) await each(w.name, () => push(w.id));
+    useSync.setState(problems.length ? { state: "error", message: problems[0] } : { state: "saved", message: undefined });
   } catch (e) {
-    if (e instanceof SignedOut) { useSync.setState({ state: "signed-out" }); void refreshMe(); }
+    if (e instanceof SignedOut) {
+      const now = await refreshMe();
+      if (now?.user && now.user.id !== user.id) again = true;
+      else useSync.setState({ state: "signed-out" });
+    }
     else if (e instanceof Refused) useSync.setState({ state: "error", message: e.message });
     else if (e instanceof TypeError) useSync.setState({ state: "offline" });
     else { console.error(e); useSync.setState({ state: "error", message: "Something went wrong while saving. It will try again." }); }
@@ -122,7 +134,8 @@ export function startSync() {
     if (document.visibilityState === "visible") soon(200);
     else if (unsaved()) void syncNow();
   });
-  setInterval(() => { if (document.visibilityState === "visible" && useMe.getState().me?.user && unsaved()) soon(0); }, 30_000);
+  // An open page keeps up with the other devices, not only with its own changes.
+  setInterval(() => { if (document.visibilityState === "visible" && useMe.getState().me?.user) soon(0); }, 45_000);
   // Closing the tab before the last change has reached the account.
   window.addEventListener("beforeunload", (e) => {
     const s = useSync.getState().state;

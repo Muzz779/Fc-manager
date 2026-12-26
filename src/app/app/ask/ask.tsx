@@ -49,15 +49,18 @@ function Chat() {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        // "Start again" was pressed while this was on its way.
+        if (stop.current !== control) return;
         answer += value;
         setMessages([...next, { role: "assistant", content: answer }]);
       }
     } catch (e) {
+      if (stop.current !== control) return;
       if (!control.signal.aborted) setError(answer ? "The answer was cut short. Ask again to get the rest." : e instanceof TypeError ? "No connection. Try again when you are back online." : (e as Error).message);
       // Put an unanswered question back in the box rather than making them retype it.
       if (!answer) { setMessages(messages); setDraft(q); }
     } finally {
-      setBusy(false);
+      if (stop.current === control) setBusy(false);
     }
   }
 
@@ -83,7 +86,7 @@ function Chat() {
 
   return (
     <>
-      <PageHead title="Ask" actions={messages.length > 0 && <Button look="plain" onClick={() => { stop.current?.abort(); setMessages([]); setError(null); }}>Start again</Button>}>
+      <PageHead title="Ask" actions={messages.length > 0 && <Button look="plain" onClick={() => { stop.current?.abort(); stop.current = null; setMessages([]); setError(null); setBusy(false); }}>Start again</Button>}>
         It sees your numbers, forecast and bets, and nothing else.
       </PageHead>
       {!messages.length && (

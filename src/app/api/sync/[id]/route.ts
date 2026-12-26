@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { workspaceSchema } from "@/lib/workspace";
-import { currentUser } from "@/server/auth";
+import { syncUser } from "@/server/auth";
 import { db } from "@/server/db";
 import { give, readJson, safe, sameOrigin, say } from "@/server/http";
 import { allow } from "@/server/limit";
@@ -11,7 +11,7 @@ const bodySchema = z.object({ baseVersion: z.number().int().min(0), data: worksp
 
 async function enter(req: Request) {
   if (!sameOrigin(req)) return { res: say(403, "That request came from another site.") };
-  const user = await currentUser(req);
+  const user = await syncUser(req);
   if (!user) return { res: say(401, "Sign in again to sync.") };
   if (!(await allow(`sync:${user.id}`, 120, 60))) return { res: say(429, "Saving too often. It will catch up in a minute.") };
   return { user };

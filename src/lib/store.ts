@@ -5,7 +5,14 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import { blankWorkspace, workspaceSchema, type Workspace } from "./workspace";
 
 /** What the account copy looked like the last time we compared. Empty when nobody is signed in. */
-export interface SyncMark { version: number; pushedAt: number }
+export interface SyncMark {
+  version: number;
+  pushedAt: number;
+  /** The copy the account holds, kept only while this device has changes on top of it. */
+  base?: Workspace;
+}
+/** Another account's work that never reached it. Nobody else can see it, and it is not thrown away. */
+export interface Held { workspaces: Record<string, Workspace>; sync: Record<string, SyncMark>; gone: string[] }
 
 interface State {
   workspaces: Record<string, Workspace>;
@@ -17,21 +24,35 @@ interface State {
   gone: string[];
   /** Set when the browser refuses to save, so we can say so instead of losing work. */
   saveFailed: boolean;
-  add: (w: Workspace) => void;
-  /** Change the open workspace. */
-  edit: (fn: (w: Workspace) => Partial<Workspace>) => void;
+  /** How many changes were turned away because they were too big or malformed to save. */
+  refusals: number;
+  held: Record<string, Held>;
+  /** Businesses that could not be read back, kept as they were found. */
+  unreadable: unknown[];
+  add: (w: Workspace) => boolean;
+  /**
+   * Change one workspace. Name it whenever the change can arrive late (after a request, or from an
+   * Undo button), or it lands on whichever business is open by then. False if it was refused.
+   */
+  edit: (fn: (w: Workspace) => Partial<Workspace>, id?: string) => boolean;
   remove: (id: string) => void;
   open: (id: string) => void;
   importAll: (list: Workspace[]) => void;
   /** Used by sync only. Does not mark the workspace as changed. */
   settle: (w: Workspace, mark: SyncMark) => void;
   /** The account now holds what we sent. Leaves the workspace alone, as it may have changed since. */
-  pushed: (id: string, mark: SyncMark) => void;
+  pushed: (sent: Workspace, version: number) => void;
+  /** The account no longer has it, but it was changed here. Send it again as new. */
+  resend: (id: string) => void;
   /** Deleted on another device. */
   drop: (id: string) => void;
-  setAccount: (id: string | null) => void;
   settleGone: (id: string) => void;
-  clearAccount: () => void;
+  /** Somebody signed in. Work here that belongs to a different account is put aside, never handed over. */
+  enterAccount: (id: string) => void;
+  /** Signed out on purpose. The next person at this computer starts clean. Examples stay. */
+  leaveAccount: () => void;
+  forgetHeld: () => void;
+  forgetUnreadable: () => void;
 }
 
 const KEY = "thresh-v1";
@@ -49,44 +70,66 @@ const storage: StateStorage = {
   removeItem: (k) => { try { localStorage.removeItem(k); } catch { /* nothing saved, nothing to remove */ } },
 };
 
-/** Keep every workspace that still reads correctly. Park the rest so nothing is silently lost. */
-export function readSaved(saved: unknown): Pick<State, "workspaces" | "activeId" | "sync" | "gone" | "account"> {
+type Saved = Pick<State, "workspaces" | "activeId" | "sync" | "gone" | "account" | "held" | "unreadable">;
+const idOf = (w: unknown) => (typeof w === "object" && w !== null && "id" in w ? String(w.id) : "");
+
+/** Keep every workspace that still reads correctly. Put the rest aside so nothing is silently lost. */
+export function readSaved(saved: unknown): Saved {
   const s = (saved ?? {}) as Partial<State>;
   const workspaces: Record<string, Workspace> = {};
-  const broken: unknown[] = [];
-  for (const w of Object.values(s.workspaces ?? {})) {
+  const sync = { ...s.sync };
+  const unreadable: unknown[] = [];
+  // Ones put aside earlier get another chance, in case an update has raised a limit since.
+  for (const w of [...(s.unreadable ?? []), ...Object.values(s.workspaces ?? {})]) {
     const ok = workspaceSchema.safeParse(w);
-    if (ok.success) workspaces[ok.data.id] = ok.data;
-    else broken.push(w);
+    if (ok.success) { workspaces[ok.data.id] ??= ok.data; continue; }
+    unreadable.push(w);
+    // Forget that the account copy was ever fetched, so it is fetched again.
+    delete sync[idOf(w)];
   }
-  if (broken.length) storage.setItem(`${KEY}-unreadable`, JSON.stringify(broken));
   const activeId = s.activeId && workspaces[s.activeId] ? s.activeId : Object.keys(workspaces)[0] ?? null;
-  return { workspaces, activeId, sync: s.sync ?? {}, gone: s.gone ?? [], account: s.account ?? null };
+  return { workspaces, activeId, sync, gone: s.gone ?? [], account: s.account ?? null, held: s.held ?? {}, unreadable: unreadable.slice(-20) };
 }
+
+/** Remembers the account's copy before the first change on top of it, so a later merge knows who changed what. */
+const withBase = (sync: State["sync"], before: Workspace | undefined): State["sync"] => {
+  const mark = before && sync[before.id];
+  return !mark || mark.base || before.updatedAt > mark.pushedAt ? sync : { ...sync, [before.id]: { ...mark, base: before } };
+};
+const pick = <T>(all: Record<string, T>, keep: (id: string, v: T) => boolean) => Object.fromEntries(Object.entries(all).filter(([id, v]) => keep(id, v)));
+/** Has changes the account has not seen. */
+export const isChanged = (w: Workspace, mark?: SyncMark) => !w.example && (!mark || w.updatedAt > mark.pushedAt);
 
 export const useStore = create<State>()(
   persist(
-    (set) => ({
-      workspaces: {}, activeId: null, sync: {}, gone: [], account: null, saveFailed: false,
-      add: (w) => set((s) => ({ workspaces: { ...s.workspaces, [w.id]: w }, activeId: w.id })),
-      edit: (fn) =>
-        set((s) => {
-          const w = s.activeId ? s.workspaces[s.activeId] : undefined;
-          if (!w) return s;
-          const next = { ...w, ...fn(w), id: w.id, updatedAt: Math.max(Date.now(), w.updatedAt + 1) };
-          // Anything that could not be read back would take the whole business with it at the next visit.
-          const ok = workspaceSchema.safeParse(next);
-          if (!ok.success) { console.error("A change was refused:", ok.error.issues[0]?.path.join(".")); return s; }
-          return { workspaces: { ...s.workspaces, [w.id]: next } };
-        }),
+    (set, get) => ({
+      workspaces: {}, activeId: null, sync: {}, gone: [], account: null, saveFailed: false, refusals: 0, held: {}, unreadable: [],
+      add: (w) => {
+        const ok = workspaceSchema.safeParse(w);
+        if (!ok.success) { set((x) => ({ refusals: x.refusals + 1 })); return false; }
+        set((s) => ({ workspaces: { ...s.workspaces, [w.id]: w }, activeId: w.id }));
+        return true;
+      },
+      edit: (fn, id) => {
+        const s = get();
+        const at = id ?? s.activeId;
+        const w = at ? s.workspaces[at] : undefined;
+        if (!w) return false;
+        const next = { ...w, ...fn(w), id: w.id, updatedAt: Math.max(Date.now(), w.updatedAt + 1) };
+        // Anything that could not be read back would take the whole business with it at the next visit.
+        const ok = workspaceSchema.safeParse(next);
+        if (!ok.success) { set((x) => ({ refusals: x.refusals + 1 })); return false; }
+        set({ workspaces: { ...s.workspaces, [w.id]: next }, sync: withBase(s.sync, w) });
+        return true;
+      },
       remove: (id) =>
         set((s) => {
-          const { [id]: _, ...workspaces } = s.workspaces;
-          const { [id]: mark, ...sync } = s.sync;
-          void _;
+          const w = s.workspaces[id];
+          const workspaces = pick(s.workspaces, (k) => k !== id);
           return {
-            workspaces, sync,
-            gone: mark ? [...s.gone, id] : s.gone,
+            workspaces, sync: pick(s.sync, (k) => k !== id),
+            // Signed in, even a first upload still on its way has to be undone.
+            gone: w && !w.example && (s.sync[id] || s.account) ? [...new Set([...s.gone, id])] : s.gone,
             activeId: s.activeId === id ? Object.keys(workspaces)[0] ?? null : s.activeId,
           };
         }),
@@ -94,31 +137,59 @@ export const useStore = create<State>()(
       importAll: (list) =>
         set((s) => ({
           workspaces: { ...s.workspaces, ...Object.fromEntries(list.map((w) => [w.id, w])) },
+          sync: list.reduce((sync, w) => withBase(sync, s.workspaces[w.id]), s.sync),
+          // Bringing one back cancels a deletion that has not been sent yet.
+          gone: s.gone.filter((id) => !list.some((w) => w.id === id)),
           activeId: list[0]?.id ?? s.activeId,
         })),
       settle: (w, mark) =>
         set((s) => ({ workspaces: { ...s.workspaces, [w.id]: w }, sync: { ...s.sync, [w.id]: mark }, activeId: s.activeId ?? w.id })),
-      pushed: (id, mark) => set((s) => (s.workspaces[id] ? { sync: { ...s.sync, [id]: mark } } : s)),
+      pushed: (sent, version) =>
+        set((s) => {
+          const now = s.workspaces[sent.id];
+          if (!now) return s;
+          return { sync: { ...s.sync, [sent.id]: { version, pushedAt: sent.updatedAt, ...(now.updatedAt > sent.updatedAt && { base: sent }) } } };
+        }),
+      resend: (id) => set((s) => ({ sync: pick(s.sync, (k) => k !== id) })),
       drop: (id) =>
         set((s) => {
-          const workspaces = Object.fromEntries(Object.entries(s.workspaces).filter(([k]) => k !== id));
-          const sync = Object.fromEntries(Object.entries(s.sync).filter(([k]) => k !== id));
-          return { workspaces, sync, activeId: s.activeId === id ? Object.keys(workspaces)[0] ?? null : s.activeId };
+          const workspaces = pick(s.workspaces, (k) => k !== id);
+          return { workspaces, sync: pick(s.sync, (k) => k !== id), activeId: s.activeId === id ? Object.keys(workspaces)[0] ?? null : s.activeId };
         }),
-      setAccount: (account) => set({ account }),
       settleGone: (id) => set((s) => ({ gone: s.gone.filter((g) => g !== id) })),
-      clearAccount: () =>
+      enterAccount: (id) =>
         set((s) => {
-          const workspaces = Object.fromEntries(Object.entries(s.workspaces).filter(([id]) => !s.sync[id]));
-          return { workspaces, sync: {}, gone: [], account: null, activeId: Object.keys(workspaces)[0] ?? null };
+          if (s.account === id) return s;
+          const held = { ...s.held };
+          const back = held[id];
+          delete held[id];
+          // Work made without an account comes along with whoever signs in. Another account's does not.
+          let mine: Held = { workspaces: s.workspaces, sync: s.sync, gone: s.gone };
+          if (s.account) {
+            const late = pick(s.workspaces, (k, w) => isChanged(w, s.sync[k]));
+            if (Object.keys(late).length || s.gone.length) held[s.account] = { workspaces: late, sync: pick(s.sync, (k) => k in late), gone: s.gone };
+            mine = { workspaces: pick(s.workspaces, (_, w) => !!w.example), sync: {}, gone: [] };
+          }
+          const workspaces = { ...mine.workspaces, ...back?.workspaces };
+          return {
+            account: id, held, workspaces, sync: { ...mine.sync, ...back?.sync }, gone: [...new Set([...mine.gone, ...(back?.gone ?? [])])],
+            activeId: s.activeId && workspaces[s.activeId] ? s.activeId : Object.keys(back?.workspaces ?? workspaces)[0] ?? null,
+          };
         }),
+      leaveAccount: () =>
+        set((s) => {
+          const workspaces = pick(s.workspaces, (_, w) => !!w.example);
+          return { workspaces, sync: {}, gone: [], account: null, unreadable: [], activeId: Object.keys(workspaces)[0] ?? null };
+        }),
+      forgetHeld: () => set({ held: {} }),
+      forgetUnreadable: () => set({ unreadable: [] }),
     }),
     {
       name: KEY,
       version: 1,
       storage: createJSONStorage(() => storage),
       skipHydration: true,
-      partialize: ({ workspaces, activeId, sync, gone, account }) => ({ workspaces, activeId, sync, gone, account }),
+      partialize: ({ workspaces, activeId, sync, gone, account, held, unreadable }) => ({ workspaces, activeId, sync, gone, account, held, unreadable }),
       merge: (saved, current) => ({ ...current, ...readSaved(saved) }),
     },
   ),
@@ -146,4 +217,5 @@ let fallback: Workspace | undefined;
 /** The open workspace. Screens inside the app shell only render once one exists. */
 export const useWorkspace = (): Workspace =>
   useStore((s) => (s.activeId && s.workspaces[s.activeId]) || (fallback ??= blankWorkspace()));
-export const edit = (fn: (w: Workspace) => Partial<Workspace>) => useStore.getState().edit(fn);
+/** See State.edit. */
+export const edit = (fn: (w: Workspace) => Partial<Workspace>, id?: string) => useStore.getState().edit(fn, id);
