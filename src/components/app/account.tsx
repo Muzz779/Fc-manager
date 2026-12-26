@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, Choice, Dialog, Field, Input, Note, useToast } from "@/components/ui";
 import { authClient, authMessage, refreshMe, useMe } from "@/lib/account";
@@ -72,6 +73,7 @@ function SignIn({ canReset }: { canReset: boolean }) {
           <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--act)]" checked={bring} onChange={(e) => setBring(e.target.checked)} /><span>Copy the businesses on this screen into the new account. Only do this if they are yours.</span></label>
         )}
       </div>
+      {mode === "up" && <p className="type-small mt-4 text-soft">We store your email address and the businesses you make here, to keep your devices in step. Read the <Link href="/privacy" className="link">privacy page</Link> and the <Link href="/terms" className="link">terms</Link>. Under 18? Ask a parent or guardian first.</p>}
       {error && <p role="alert" className="mt-4 font-[600] text-bad">{error}</p>}
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy}>{busy ? "One moment" : { up: "Create account", in: "Sign in", forgot: "Send the link" }[mode]}</Button>

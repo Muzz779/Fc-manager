@@ -13,6 +13,8 @@ export interface CsvResult {
   ambiguousDates: boolean;
   /** True when 1.250 could be 1,250 or one and a quarter, and nothing in the file settles it. */
   ambiguousNumbers: string | null;
+  /** Why the results column was left out: the file says it counts something lighter, or it matches the clicks on every day. */
+  notResults: "labelled" | "same-as-clicks" | null;
   /** The currency the file names, if it does. */
   currency?: string;
 }
@@ -102,13 +104,16 @@ const HEADERS = {
   cost: [/^(cost|spend|amount spent|total spent|total cost)\b/i, /amount spent|spend|^cost$/i, /^(kosten|coste|costo|cout|custo|ausgegebener betrag|importe gastado|montant depense|valor (usado|gasto))\b/i],
   clicks: [/^link clicks$/i, /^clicks\b/i, /clicks/i, /^link-?klicks$/i, /^(klicks|clics|cliques)\b/i],
   conversions: [/^(conversions|results|purchases|leads|installs|wishlists|website purchases)$/i, /^(conversions|results|purchases|leads|installs|wishlists)\b/i, /^(conversionen|conversiones|conversoes|ergebnisse|resultados|resultats)\b/i],
+  /** Meta calls whatever a campaign was set up to get a "result", which can be a click or a view. */
+  indicator: [/^(result (indicator|type)|ergebnis-?(indikator|typ)|indicador de resultados?|tipo de resultados?|indicateur de resultats?|type de resultats?)$/i],
   currency: [/^(currency|currency code|wahrung|wahrungscode|moneda|codigo de moneda|devise|code devise|moeda|codigo da moeda)$/i],
 };
+const LIGHT = /click|klick|clic|landing.?page|reach|impression|view|thruplay|engagement|interaction|\blike|follow/i;
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 /** Columns such as "Cost per result" or "Conv. rate" look right and are not. */
 const DERIVED = /\bper\b|\/|rate|avg|average|value|cpc|ctr|cpa|roas|%|all conv|\b(pro|por|par|medio|moyen)\b|durchschn|\b(tasa|taux|taxa)\b|wert|valor (de )?conv|valeur/i;
 
-export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark } = {}): CsvResult | { error: CsvError } {
+export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark; trustResults?: boolean } = {}): CsvResult | { error: CsvError } {
   const grid = splitCsv(text);
   if (!grid.length) return { error: "empty" };
   const find = (row: string[], tests: RegExp[]) => {
@@ -125,7 +130,7 @@ export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark
   const col = {
     date: find(head, HEADERS.date), cost: find(head, HEADERS.cost),
     clicks: find(head, HEADERS.clicks), conversions: find(head, HEADERS.conversions),
-    ends: find(head, HEADERS.ends), currency: find(head, HEADERS.currency),
+    ends: find(head, HEADERS.ends), currency: find(head, HEADERS.currency), indicator: find(head, HEADERS.indicator),
   };
   const byPeriod = STARTS.test(plain(head[col.date])) && col.ends >= 0;
   const body = grid.slice(at + 1);
@@ -145,6 +150,7 @@ export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark
   const decimal = settled ?? opts.decimal;
 
   const byDate = new Map<string, CsvRow>();
+  let light = false;
   let skipped = 0;
   let spans = 0;
   for (const r of body) {
@@ -155,10 +161,16 @@ export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark
     const row = byDate.get(date) ?? { date, cost: 0, clicks: 0, conversions: 0 };
     row.cost += Math.max(0, parseNumber(r[col.cost] ?? "", decimal));
     if (col.clicks >= 0) row.clicks += Math.max(0, parseNumber(r[col.clicks] ?? "", decimal));
-    if (col.conversions >= 0) row.conversions += Math.max(0, parseNumber(r[col.conversions] ?? "", decimal));
+    const isLight = col.indicator >= 0 && LIGHT.test(plain(r[col.indicator] ?? "").replace(/_/g, " "));
+    light ||= isLight;
+    if (col.conversions >= 0 && !isLight) row.conversions += Math.max(0, parseNumber(r[col.conversions] ?? "", decimal));
     byDate.set(date, row);
   }
   if (!byDate.size) return { error: spans ? "not-daily" : "no-rows" };
+  // With no label to go by, results that equal the clicks day after day are the clicks.
+  const busy = [...byDate.values()].filter((r) => r.clicks > 0 || r.conversions > 0);
+  const same = busy.length > 1 && busy.every((r) => r.clicks === r.conversions) && busy.reduce((t, r) => t + r.clicks, 0) >= 10;
+  if (same && !opts.trustResults) for (const r of byDate.values()) r.conversions = 0;
   const named = head[col.cost].match(/\(([A-Z]{3})\)/)?.[1] ?? body.map((r) => r[col.currency] ?? "").find((c) => /^[A-Z]{3}$/.test(c));
   // Google shares one sale between several clicks, so a day can hold 0.4 of one. Keep the fraction:
   // rounding each day would turn ten sales into none.
@@ -173,6 +185,7 @@ export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark
     },
     ambiguousDates: slashed.length > 0 && !dotted && !mustBeDayFirst && !mustBeMonthFirst,
     ambiguousNumbers: unclear && !settled ? unclear : null,
+    notResults: light ? "labelled" : same ? "same-as-clicks" : null,
     ...(named && { currency: named }),
   };
 }

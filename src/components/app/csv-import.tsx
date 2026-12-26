@@ -18,15 +18,16 @@ export function CsvImport({ open, onClose, onRows, eventMany, currency, fx }: { 
   const [dayFirst, setDayFirst] = useState(false);
   const [decimal, setDecimal] = useState<"," | ".">();
   const [convert, setConvert] = useState(true);
+  const [trust, setTrust] = useState(false);
   const [tooBig, setTooBig] = useState(false);
-  const result = text === null ? null : readCsv(text, { dayFirst, decimal });
+  const result = text === null ? null : readCsv(text, { dayFirst, decimal, trustResults: trust });
   const ok = result && !("error" in result) ? result : null;
   const theirs = ok?.currency && ok.currency !== currency ? CURRENCIES.find((c) => c.code === ok.currency) : undefined;
   const unknown = ok?.currency && ok.currency !== currency && !theirs ? ok.currency : null;
   const rate = theirs && convert ? fx / theirs.fx : 1;
   const rows = ok ? ok.rows.map((r) => ({ ...r, cost: Math.round(r.cost * rate * 100) / 100 })) : [];
   const sum = (k: "cost" | "clicks" | "conversions") => rows.reduce((t, r) => t + r[k], 0);
-  const close = () => { setText(null); setDecimal(undefined); setConvert(true); setTooBig(false); onClose(); };
+  const close = () => { setText(null); setDecimal(undefined); setConvert(true); setTrust(false); setTooBig(false); onClose(); };
   return (
     <Dialog open={open} onClose={close} title="Import results">
       <p>In Google Ads or Meta Ads Manager, open the campaign, split the report by day, and download it as CSV. The file stays on your device.</p>
@@ -54,6 +55,8 @@ export function CsvImport({ open, onClose, onRows, eventMany, currency, fx }: { 
             options={[{ id: "auto", label: number(parseNumber(ok.ambiguousNumbers)) }, { id: ok.ambiguousNumbers.includes(".") ? "." : ",", label: String(parseNumber(ok.ambiguousNumbers, ok.ambiguousNumbers.includes(".") ? "." : ",")) }]} />}
           {theirs && <Choice legend={`This file is in ${theirs.code}, and your business is in ${currency}`} value={convert ? "yes" : "no"} onChange={(v) => setConvert(v === "yes")} options={[{ id: "yes", label: `Convert to ${currency}` }, { id: "no", label: "Leave the figures as they are" }]} />}
           {unknown && <Note kind="warn">This file is in {unknown}, and your business is in {currency}. We have no rate for it, so the figures are read as {currency}. Convert them first.</Note>}
+          {ok.notResults === "labelled" && <Note kind="warn">Some of this campaign&apos;s “results” are clicks or views, not {eventMany}, so they are left out. If you track {eventMany} in the ad account, add that column and export again. Otherwise type them in by hand.</Note>}
+          {ok.notResults === "same-as-clicks" && <Choice legend="Results and clicks are the same every day. What are they?" value={trust ? "yes" : "no"} onChange={(v) => setTrust(v === "yes")} options={[{ id: "no", label: "Just clicks" }, { id: "yes", label: `Real ${eventMany}` }]} />}
           {!ok.columns.conversions && <Note kind="warn">There is no results column, so {eventMany} will be zero. Add “Conversions” or “Results” to the report and export again.</Note>}
           <p className="type-small text-soft">“{ok.columns.cost}” is read as money{ok.columns.conversions ? ` and “${ok.columns.conversions}” as ${eventMany}` : ""}. Days you already logged are replaced.</p>
           <div className="flex gap-3"><Button onClick={() => { onRows(rows); close(); }}>Import</Button><Button look="plain" onClick={close}>Cancel</Button></div>

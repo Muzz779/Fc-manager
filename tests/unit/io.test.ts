@@ -141,3 +141,19 @@ describe("figures and dates from outside the US", () => {
     expect(r.rows[0]).toEqual({ date: "2026-12-14", cost: 30.1, clicks: 12, conversions: 1 });
   });
 });
+
+describe("a Meta campaign whose results are clicks", () => {
+  it("never counts labelled clicks as customers", () => {
+    const r = ok(readCsv("Day,Results,Result indicator,Amount spent (GBP),Link clicks\n2026-12-17,30,actions:link_click,20,30\n2026-12-18,2,actions:offsite_conversion.fb_pixel_lead,20,28\n"));
+    expect(r.rows.map((x) => x.conversions)).toEqual([0, 2]);
+    expect(r.notResults).toBe("labelled");
+  });
+  it("asks when results match clicks every day", () => {
+    const file = "Day,Results,Amount spent,Link clicks\n2026-12-17,30,20,30\n2026-12-18,28,20,28\n";
+    expect(ok(readCsv(file))).toMatchObject({ notResults: "same-as-clicks", rows: [{ conversions: 0 }, { conversions: 0 }] });
+    expect(ok(readCsv(file, { trustResults: true })).rows[0].conversions).toBe(30);
+  });
+  it("leaves a normal file alone", () => {
+    expect(ok(readCsv("Day,Results,Amount spent,Link clicks\n2026-12-17,3,20,30\n")).notResults).toBeNull();
+  });
+});

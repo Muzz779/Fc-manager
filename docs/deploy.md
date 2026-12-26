@@ -30,8 +30,10 @@ You pay for every request. By default each account gets 60 a day and the whole s
 ## Before you announce it
 
 - [ ] The name. "Thresh" has not been checked for trademarks or a free domain.
-- [ ] Privacy and Terms. They describe what the code does, but a lawyer has not seen them. Add your company name, address and contact email.
+- [ ] Privacy and Terms. They describe what the code does, but a lawyer has not seen them. Set `NEXT_PUBLIC_OWNER_NAME`, `NEXT_PUBLIC_OWNER_ADDRESS` and `NEXT_PUBLIC_OWNER_EMAIL` so both pages say who runs the site. In South Africa, also register an Information Officer with the Information Regulator.
 - [ ] Create an account on the live site, sign in on a second device, reset the password, and delete the account.
 - [ ] Ask one question and write one ad with AI on.
 - [ ] Turn on database backups.
+- [ ] Set spending limits at every company that bills by use: Vercel, the database, AI Gateway and Resend.
+- [ ] Check the live address at [securityheaders.com](https://securityheaders.com).
 - [ ] Set up an alert for errors in your host's logs.

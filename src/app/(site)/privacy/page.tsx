@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Prose } from "../prose";
+import { Owner } from "../owner";
 export const metadata: Metadata = { title: "Privacy", description: "What Thresh stores, where it goes, and how to delete it.", alternates: { canonical: "/privacy" } };
 export default function Page() {
   return (
@@ -20,15 +21,17 @@ export default function Page() {
       <h2>Short-lived records</h2>
       <p>To slow down password guessing, we note the network address behind each sign-in attempt. Those notes, and the counts above, are cleared once they are a day or two old, the next time somebody uses the site. The company hosting the site may keep its own request logs.</p>
       <h2>Who else handles it</h2>
-      <p>The companies that host the site, the database and, if password reset emails are on, the email service. They process it on our behalf.</p>
+      <p>The companies that host the site, the database and, if password reset emails are on, the email service. They process it on our behalf. They may keep it on servers outside your country, under contracts that require them to protect it. That includes the AI company, if you use those tools.</p>
+      <Owner />
       <h2>Your choices</h2>
       <ul>
         <li>Download everything at any time in Settings, under Backups.</li>
         <li>Delete one business, or your whole account, in Settings. Everything linked to it, including the counts, is removed from the live database straight away and from backups as they expire.</li>
-        <li>Depending on where you live, you may have more rights, including to complain to your data protection regulator.</li>
+        <li>Ask what we hold about you, or have it corrected or removed.</li>
+        <li>Complain to your data protection regulator. In South Africa that is the Information Regulator.</li>
       </ul>
       <h2>Children</h2>
-      <p>Thresh is for people running a business or a game. It is not meant for anyone under 16.</p>
+      <p>Thresh is for people running a business or a game. Anyone under 18 needs a parent or guardian to agree before making an account.</p>
     </Prose>
   );
 }
