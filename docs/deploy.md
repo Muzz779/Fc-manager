@@ -10,8 +10,7 @@ Add your domain, then set `NEXT_PUBLIC_SITE_URL` to it, for example `https://you
 
 1. In the Vercel project, open Storage and add a Postgres database, such as Neon. This sets `DATABASE_URL`. Use the pooled connection if there is a choice.
 2. Set `BETTER_AUTH_SECRET` to the output of `openssl rand -base64 32`. Changing it later signs everyone out.
-3. Create the tables, from your own computer: `DATABASE_URL="..." npm run db:setup`. It is safe to run again after an update.
-4. Redeploy.
+3. Redeploy. On Vercel the tables are created and updated during the build. Anywhere else, run `DATABASE_URL="..." npm run db:setup` after each update. It is safe to repeat.
 
 Passwords can only be reset if email works. Verify your domain at [resend.com](https://resend.com), then set `RESEND_API_KEY` and `EMAIL_FROM`. Do this before you invite people.
 
