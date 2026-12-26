@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Thresh
 
-## Getting Started
+Shows how your marketing could turn out before you pay for it, keeps every test small, and tells you when to stop. For local businesses, online shops, software, Steam games and mobile apps.
 
-First, run the development server:
+Most marketing tools help you make more marketing. Thresh helps you decide which marketing deserves money.
+
+## What it does
+
+| Screen | Job |
+| --- | --- |
+| Today | The one thing to do next, and why |
+| Forecast | 50 equally likely results for each paid option, from your numbers or published ones |
+| Bets | Small tests with a limit agreed up front, and a verdict: scale, keep running, stop, or unclear |
+| Studio | Ads, store pages, emails and posts written to each platform's limits, with risky claims flagged |
+| Ask | Questions answered from your own numbers and bets (needs AI switched on) |
+| Launch plan | Works back from your date, including Steam sales and Next Fest |
+| Links, Compare two, Report | Tagged links with QR codes, A/B results, and a page to print or send |
+
+## Run it
+
+Needs Node 22.18 or later.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. No keys or database needed. See [docs/deploy.md](docs/deploy.md) to put it online and add accounts or AI.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Check it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run check   # lint, types, unit tests, build
+npm run e2e     # browser tests, after a build
+```
 
-## Learn More
+To include the account tests, give them a throwaway Postgres database:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+DATABASE_URL=postgres://... npm run db:setup
+TEST_DATABASE_URL=postgres://... npm run e2e
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How the code is laid out
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `src/lib/engine`: forecasting, verdicts and planning. Plain functions with no interface code.
+- `src/lib/data`: benchmarks and their sources. Every figure points at a source.
+- `src/lib/store.ts`, `sync.ts`, `merge.ts`: saved work in the browser, and keeping it in step with an account.
+- `src/server`: accounts, database, AI and rate limits.
+- `src/app/(site)`: public pages. `src/app/app`: the app itself.
+- `tests/unit/simulate.ts`: the simulator behind the error rates on "How it decides". If the verdict rule changes, those tests fail until the published rates are updated.
 
-## Deploy on Vercel
+## Updating the figures
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Benchmarks: `src/lib/data/industries.ts` and `sources.ts`. WordStream publishes new tables each spring and autumn.
+- Steam dates: `STEAM_EVENTS` in `src/lib/engine/launch.ts`, from the Steamworks documentation.
+- Platform text limits: `src/lib/studio/formats.ts`.

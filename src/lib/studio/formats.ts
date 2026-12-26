@@ -35,7 +35,7 @@ export const FORMATS: FormatDef[] = [
     fields: [
       { key: "headline", label: "Headlines", max: 30, count: 8, min: 3, hint: "Google mixes these, so each must make sense alone. It accepts up to 15." },
       { key: "description", label: "Descriptions", max: 90, count: 4, min: 2, hint: "What they get, what it costs, what to do next." },
-      { key: "path", label: "Link text", max: 15, count: 2, hint: "The words after your domain, like /emergency/durban." },
+      { key: "path", label: "Link text", max: 15, count: 2, hint: "The words after your domain, like /emergency/leeds." },
     ],
     rules: [
       "Put the exact thing being searched for in at least three headlines.",

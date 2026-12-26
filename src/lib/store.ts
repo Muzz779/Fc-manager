@@ -11,6 +11,8 @@ interface State {
   workspaces: Record<string, Workspace>;
   activeId: string | null;
   sync: Record<string, SyncMark>;
+  /** Whose account the synced copies belong to. */
+  account: string | null;
   /** Deleted here, not yet deleted from the account. */
   gone: string[];
   /** Set when the browser refuses to save, so we can say so instead of losing work. */
@@ -23,6 +25,11 @@ interface State {
   importAll: (list: Workspace[]) => void;
   /** Used by sync only. Does not mark the workspace as changed. */
   settle: (w: Workspace, mark: SyncMark) => void;
+  /** The account now holds what we sent. Leaves the workspace alone, as it may have changed since. */
+  pushed: (id: string, mark: SyncMark) => void;
+  /** Deleted on another device. */
+  drop: (id: string) => void;
+  setAccount: (id: string | null) => void;
   settleGone: (id: string) => void;
   clearAccount: () => void;
 }
@@ -43,7 +50,7 @@ const storage: StateStorage = {
 };
 
 /** Keep every workspace that still reads correctly. Park the rest so nothing is silently lost. */
-export function readSaved(saved: unknown): Pick<State, "workspaces" | "activeId" | "sync" | "gone"> {
+export function readSaved(saved: unknown): Pick<State, "workspaces" | "activeId" | "sync" | "gone" | "account"> {
   const s = (saved ?? {}) as Partial<State>;
   const workspaces: Record<string, Workspace> = {};
   const broken: unknown[] = [];
@@ -54,13 +61,13 @@ export function readSaved(saved: unknown): Pick<State, "workspaces" | "activeId"
   }
   if (broken.length) storage.setItem(`${KEY}-unreadable`, JSON.stringify(broken));
   const activeId = s.activeId && workspaces[s.activeId] ? s.activeId : Object.keys(workspaces)[0] ?? null;
-  return { workspaces, activeId, sync: s.sync ?? {}, gone: s.gone ?? [] };
+  return { workspaces, activeId, sync: s.sync ?? {}, gone: s.gone ?? [], account: s.account ?? null };
 }
 
 export const useStore = create<State>()(
   persist(
     (set) => ({
-      workspaces: {}, activeId: null, sync: {}, gone: [], saveFailed: false,
+      workspaces: {}, activeId: null, sync: {}, gone: [], account: null, saveFailed: false,
       add: (w) => set((s) => ({ workspaces: { ...s.workspaces, [w.id]: w }, activeId: w.id })),
       edit: (fn) =>
         set((s) => {
@@ -87,11 +94,19 @@ export const useStore = create<State>()(
         })),
       settle: (w, mark) =>
         set((s) => ({ workspaces: { ...s.workspaces, [w.id]: w }, sync: { ...s.sync, [w.id]: mark }, activeId: s.activeId ?? w.id })),
+      pushed: (id, mark) => set((s) => (s.workspaces[id] ? { sync: { ...s.sync, [id]: mark } } : s)),
+      drop: (id) =>
+        set((s) => {
+          const workspaces = Object.fromEntries(Object.entries(s.workspaces).filter(([k]) => k !== id));
+          const sync = Object.fromEntries(Object.entries(s.sync).filter(([k]) => k !== id));
+          return { workspaces, sync, activeId: s.activeId === id ? Object.keys(workspaces)[0] ?? null : s.activeId };
+        }),
+      setAccount: (account) => set({ account }),
       settleGone: (id) => set((s) => ({ gone: s.gone.filter((g) => g !== id) })),
       clearAccount: () =>
         set((s) => {
           const workspaces = Object.fromEntries(Object.entries(s.workspaces).filter(([id]) => !s.sync[id]));
-          return { workspaces, sync: {}, gone: [], activeId: Object.keys(workspaces)[0] ?? null };
+          return { workspaces, sync: {}, gone: [], account: null, activeId: Object.keys(workspaces)[0] ?? null };
         }),
     }),
     {
@@ -99,7 +114,7 @@ export const useStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       skipHydration: true,
-      partialize: ({ workspaces, activeId, sync, gone }) => ({ workspaces, activeId, sync, gone }),
+      partialize: ({ workspaces, activeId, sync, gone, account }) => ({ workspaces, activeId, sync, gone, account }),
       merge: (saved, current) => ({ ...current, ...readSaved(saved) }),
     },
   ),

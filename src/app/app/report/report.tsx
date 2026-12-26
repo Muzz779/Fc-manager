@@ -68,7 +68,7 @@ export function Report() {
                 <tfoot><tr className="text-right font-[700]"><th scope="row" className="py-3 text-left">Total</th><td>{m(sum.cost)}</td><td>{number(sum.won)}</td><td>{each ?? "–"}</td><td /><td /></tr></tfoot>
               </table>
             </div>
-            {sum.hours > 0 && <p className="type-small mt-2 text-soft">Cost is {m(sum.spend)} spent plus {count(sum.hours, "hour", "hours")} at {m(w.hourlyValue)}.</p>}
+            {sum.hours > 0 && <p className="type-small mt-2 text-soft">{w.hourlyValue > 0 ? `Cost is ${m(sum.spend)} spent plus ${count(sum.hours, "hour", "hours")} at ${m(w.hourlyValue)}.` : `Not counted: ${count(sum.hours, "hour", "hours")} of your own time.`}</p>}
           </section>
           <div className="mt-10 grid gap-x-12 gap-y-9 md:grid-cols-2">
             {lessons.length > 0 && (

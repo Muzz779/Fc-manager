@@ -127,7 +127,7 @@ function FieldEditor({ field, format, values, onChange }: { field: FieldDef; for
           return (
             <div key={i}>
               <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">{field.multiline ? <Textarea rows={field.max > 500 ? 8 : 3} {...props} /> : <Input {...props} />}</div>
+                <div className="min-w-0 flex-1">{field.multiline || field.max > 60 ? <Textarea rows={field.max > 500 ? 8 : field.multiline ? 3 : 2} {...props} /> : <Input {...props} />}</div>
                 <span id={`${id}-n`} className={cx("type-small w-16 shrink-0 pt-2.5 text-right tabular-nums", over ? "font-[700] text-bad" : "text-soft")}>{n}<span aria-hidden>/</span><span className="sr-only"> of </span>{field.max}</span>
               </div>
               {(issues.length > 0 || repeats.has(i)) && (

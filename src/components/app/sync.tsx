@@ -1,5 +1,23 @@
 "use client";
-/** Replaced by account sync when a database is configured. */
+import Link from "next/link";
+import { useEffect } from "react";
+import { useMe } from "@/lib/account";
+import { useReady } from "@/lib/store";
+import { startSync, useSync } from "@/lib/sync";
+
 export function SyncStatus() {
-  return <p className="type-small px-1 text-soft">Saved in this browser</p>;
+  const ready = useReady();
+  const me = useMe((s) => s.me);
+  const { state, message } = useSync();
+  useEffect(() => { if (ready) startSync(); }, [ready]);
+  if (!me?.user) {
+    return (
+      <p className="type-small px-1 text-soft">
+        {state === "signed-out" ? "You were signed out. " : "Saved in this browser only. "}
+        {me?.cloud && <Link href="/app/settings#account" className="link">{state === "signed-out" ? "Sign in" : "Save to an account"}</Link>}
+      </p>
+    );
+  }
+  const text = { idle: "Checking your account", saving: "Saving", saved: "Saved to your account", offline: "Offline. Saved here, will sync later", error: message ?? "Not synced yet", "signed-out": "Sign in to sync" }[state];
+  return <p role="status" className={`type-small px-1 ${state === "error" ? "text-bad" : "text-soft"}`}>{text}</p>;
 }

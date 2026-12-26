@@ -128,12 +128,12 @@ export function Shell({ children }: { children: ReactNode }) {
             {ready && has && <p className="truncate font-[650]"><ActiveName /></p>}
           </header>
           {ready && saveFailed && (
-            <div className="px-4 pt-4 sm:px-8"><Note kind="bad"><strong>This browser is not saving your work.</strong> It may be full or in private mode. Go to <Link href="/app/settings" className="underline">settings</Link> and download a backup before you close this tab.</Note></div>
+            <aside aria-label="Saving problem" className="px-4 pt-4 sm:px-8"><Note kind="bad"><strong>This browser is not saving your work.</strong> It may be full or in private mode. Go to <Link href="/app/settings" className="underline">settings</Link> and download a backup before you close this tab.</Note></aside>
           )}
           {ready && example && !free && (
-            <div className="no-print border-b border-line bg-warn-bg px-4 py-2 text-warn sm:px-8">
+            <aside aria-label="Example" className="no-print border-b border-line bg-warn-bg px-4 py-2 text-warn sm:px-8">
               <p className="type-small">This is a made-up example. Change anything you like. <Link href="/app/setup" className="font-[650] underline underline-offset-2">Set up your own</Link></p>
-            </div>
+            </aside>
           )}
           <main id="main" className="mx-auto max-w-[72rem] px-4 pb-28 pt-6 sm:px-8 sm:pt-10 lg:pb-16">
             {!ready ? <Loading /> : has || free ? children : <Welcome />}

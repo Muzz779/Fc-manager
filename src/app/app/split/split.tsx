@@ -71,18 +71,20 @@ function One({ s }: { s: SplitTest }) {
 
 function Lift({ low, mid, high, name }: { low: number; mid: number; high: number; name: string }) {
   const reach = Math.min(3, Math.max(0.3, Math.abs(low), Math.abs(high)) * 1.15);
-  const x = (v: number) => 50 + (Math.max(-reach, Math.min(reach, v)) / reach) * 50;
+  // Nothing can do more than 100% worse.
+  const floor = Math.min(1, reach);
+  const x = (v: number) => ((Math.max(-floor, Math.min(reach, v)) + floor) / (floor + reach)) * 100;
   const signed = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
   return (
     <figure>
       <figcaption className="type-small text-soft">How much better “{name}” probably is</figcaption>
       <div role="img" aria-label={`Between ${signed(low)} and ${signed(high)}, most likely ${signed(mid)}.`} className="relative mt-7 h-10">
-        <div className="absolute inset-x-0 top-1/2 h-px bg-line" /><div className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-ink" />
+        <div className="absolute inset-x-0 top-1/2 h-px bg-line" /><div className="absolute top-0 h-full w-0.5 -translate-x-1/2 bg-ink" style={{ left: `${x(0)}%` }} />
         <div className="absolute top-1/2 h-3 -translate-y-1/2 rounded-full bg-wheat" style={{ left: `${x(low)}%`, width: `${Math.max(1, x(high) - x(low))}%`, boxShadow: "inset 0 0 0 1px var(--husk)" }} />
         <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-ink" style={{ left: `${x(mid)}%` }} />
         <span className="type-small absolute -top-6 -translate-x-1/2 font-[700]" style={{ left: `clamp(1.5rem, ${x(mid)}%, calc(100% - 1.5rem))` }}>{signed(mid)}</span>
       </div>
-      <div aria-hidden className="type-small flex justify-between text-soft"><span>{signed(-reach)}</span><span>Same</span><span>{signed(reach)}</span></div>
+      <div aria-hidden className="type-small relative flex justify-between text-soft"><span>{signed(-floor)}</span><span className="absolute -translate-x-1/2" style={{ left: `${x(0)}%` }}>Same</span><span>{signed(reach)}</span></div>
     </figure>
   );
 }
