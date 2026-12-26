@@ -84,7 +84,7 @@ export function NewBet() {
             </Field>
           )}
           <div className="grid gap-6 sm:grid-cols-2">
-            <Field label={`Most one ${model.event.one} may cost`} help={`${m(target0)} is what your numbers can carry.`} error={tried ? errors.target : null}>
+            <Field label={`Most one ${model.event.one} may cost`} help={`${m(target0)} is what your numbers can carry from this channel.`} error={tried ? errors.target : null}>
               {(p) => <NumberInput {...p} value={targetCost} unit={{ before: symbol }} onValue={(v) => setTarget(v ?? 0)} />}
             </Field>
             <Field label="Most you will risk in total" help={effort ? "Money plus your hours." : "The bet stops here, whatever happens."} error={tried ? errors.cap : null}>

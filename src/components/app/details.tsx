@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button, Field, Input, NumberInput, Select, Textarea } from "@/components/ui";
 import { CURRENCIES, FX_DATE } from "@/lib/data/currencies";
 import { MODELS } from "@/lib/engine/models";
-import { money } from "@/lib/format";
+import { money, shortDate } from "@/lib/format";
 import type { Workspace } from "@/lib/workspace";
 
 type Edit = (patch: Partial<Workspace>) => void;
@@ -37,7 +37,7 @@ export function CurrencyField({ w, onChange }: { w: Workspace; onChange: Edit })
     </Field>
   );
 }
-export const RATE_NOTE = `European Central Bank reference rates. If today's cannot be fetched, the ones from ${FX_DATE} are used.`;
+export const RATE_NOTE = `Rates come from the European Central Bank. If today's cannot be reached, we use those from ${shortDate(FX_DATE)} ${FX_DATE.slice(0, 4)}.`;
 
 export function VariantField({ w, onChange }: { w: Workspace; onChange: Edit }) {
   const model = MODELS[w.model];

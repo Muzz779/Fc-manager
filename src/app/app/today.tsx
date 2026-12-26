@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { BetRow } from "@/components/app/bet-row";
 import { useBusiness, usePlan } from "@/components/app/use";
-import { ButtonLink, Empty, PageHead } from "@/components/ui";
+import { ButtonLink, Empty } from "@/components/ui";
 import { monthSpend, nextSteps } from "@/lib/today";
 import { today, totals } from "@/lib/workspace";
 

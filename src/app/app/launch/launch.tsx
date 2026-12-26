@@ -4,7 +4,7 @@ import { Button, Empty, Field, Input, Note, PageHead } from "@/components/ui";
 import { download } from "@/lib/download";
 import { cx } from "@/lib/cx";
 import { SOURCES } from "@/lib/data/sources";
-import { LAUNCH, STEAM_EVENTS, addDays, daysBetween, toIcs, type FixedEvent, type LaunchTask } from "@/lib/engine/launch";
+import { LAUNCH, STEAM_EVENTS, addDays, daysBetween, taskDate, toIcs, type FixedEvent, type LaunchTask } from "@/lib/engine/launch";
 import { count, shortDate } from "@/lib/format";
 import { slug } from "@/lib/links";
 import { edit, useWorkspace } from "@/lib/store";
@@ -20,15 +20,14 @@ export function LaunchPlan() {
   const setDate = (d: string) => edit(() => ({ launchDate: /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2020-01-01" && d <= "2099-12-31" ? d : undefined }));
   const rows = useMemo<Row[]>(() => {
     if (!date) return [];
-    const tasks: Row[] = plan.tasks.map((task) => ({ task, date: addDays(date, task.week * 7) }));
+    const tasks: Row[] = plan.tasks.map((task) => ({ task, date: taskDate(task, date) }));
     const first = addDays(date, plan.tasks[0].week * 7);
     const events: Row[] = w.model === "steam" ? STEAM_EVENTS.filter((e) => e.end >= first && e.start <= addDays(date, 60) && e.end >= day).map((event) => ({ event, date: event.start })) : [];
     return [...tasks, ...events].sort((a, b) => a.date.localeCompare(b.date));
   }, [date, plan, w.model, day]);
   const clash = date && w.model === "steam" ? STEAM_EVENTS.find((e) => date >= e.start && date <= e.end && e.id !== "next-reg-27") : undefined;
-  const late = plan.tasks.filter((t) => date && !w.doneTasks.includes(t.id) && addDays(date, t.week * 7) < day);
+  const late = plan.tasks.filter((t) => date && !w.doneTasks.includes(t.id) && taskDate(t, date) < day);
   const left = date ? daysBetween(day, date) : 0;
-  const label = plan.event.charAt(0).toLowerCase() + plan.event.slice(1);
 
   return (
     <>
@@ -41,7 +40,7 @@ export function LaunchPlan() {
         {date && <p className="type-figure pb-1">{left > 0 ? `${count(left, "day", "days")} to go` : left === 0 ? "It is today" : `${count(-left, "day", "days")} ago`}</p>}
       </div>
       {!date && (
-        <div className="mt-8"><Empty title={`When is ${label}?`} action={<Button onClick={() => setDate(addDays(day, -plan.tasks[0].week * 7 + 7))}>Use the earliest comfortable date</Button>}>
+        <div className="mt-8"><Empty title={w.model === "steam" ? "When does it come out?" : "When is your big day?"} action={<Button onClick={() => setDate(addDays(day, -plan.tasks[0].week * 7 + 7))}>Use the earliest comfortable date</Button>}>
           Pick a date and every task gets its own deadline. No date in mind? The full plan needs {count(-plan.tasks[0].week, "week", "weeks")}.
         </Empty></div>
       )}
@@ -61,7 +60,7 @@ export function LaunchPlan() {
             const isDay = isTask && r.task.week === 0 && !rows.slice(0, i).some((x) => "task" in x && x.task.week === 0);
             return (
               <li key={id}>
-                {month && <h2 className="type-head mb-2 mt-7 first:mt-0">{new Date(`${r.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</h2>}
+                {month && <h2 className={cx("type-head mb-2", i > 0 && "mt-8")}>{new Date(`${r.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</h2>}
                 <div className={cx("grid grid-cols-[4.5rem_1fr] gap-x-4 rounded-ctl px-3 py-3 sm:grid-cols-[6rem_1fr]", isDay ? "bg-wheat text-[#14233b]" : isTask ? "" : "bg-inset")}>
                   <span className={cx("pt-0.5 font-[650] tabular-nums", overdue && "text-bad")}>{shortDate(r.date)}{overdue && <span className="type-small block font-[600]">Overdue</span>}</span>
                   {isTask ? (

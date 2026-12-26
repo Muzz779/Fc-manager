@@ -11,6 +11,9 @@ export interface LaunchTask {
 
 const T = (id: string, week: number, title: string, why: string, source?: string): LaunchTask => ({ id, week, title, why, source });
 
+/** Dated by Valve, so it is placed by calendar and not by weeks. See taskDate. */
+const NEXT_FEST_TASK = "st-next";
+
 export const LAUNCH: Record<ModelId, { event: string; tasks: LaunchTask[] }> = {
   steam: {
     event: "Release day",
@@ -121,6 +124,17 @@ export function addDays(isoDate: string, days: number): string {
   const t = new Date(`${isoDate}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + days);
   return t.toISOString().slice(0, 10);
+}
+/**
+ * When a task is due. Next Fest happens on Valve's dates, not a fixed number of weeks before a
+ * release, so that task moves to the last edition that ends before the game comes out.
+ */
+export function taskDate(task: LaunchTask, launch: string): string {
+  if (task.id === NEXT_FEST_TASK) {
+    const fest = STEAM_EVENTS.filter((e) => e.id.startsWith("next-") && !e.id.startsWith("next-reg") && e.end < launch).at(-1);
+    if (fest && daysBetween(fest.end, launch) < 200) return fest.start;
+  }
+  return addDays(launch, task.week * 7);
 }
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);

@@ -116,7 +116,10 @@ dialog[open], .toast { animation: rise 180ms ease-out; }
   .grain-kernel { fill: CanvasText; stroke: CanvasText; }
   .grain-chaff { stroke: CanvasText; }
 }
+@page { size: auto; margin: 16mm; }
 @media print {
+  html { font-size: 13.5px; }
+  li { break-inside: avoid; }
   :root { color-scheme: light; --sky: #fff; }
   .no-print { display: none !important; }
   .panel { border: 1px solid var(--line); break-inside: avoid; }

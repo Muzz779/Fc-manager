@@ -31,8 +31,11 @@ export function Demo() {
   const [channel, setChannel] = useState<ChannelId>(preset.channel);
   const channels = channelsFor(preset.b.model, preset.b.variant).filter((c) => c.kind === "paid");
   const f = useMemo(
-    () => forecast({ ...preset.b, numbers: { ...preset.b.numbers, price: { value: price, sure: false } } }, channel, budget)!,
-    [preset, price, budget, channel],
+    () => {
+      const { b } = PRESETS.find((p) => p.id === id)!;
+      return forecast({ ...b, numbers: { ...b.numbers, price: { value: price, sure: false } } }, channel, budget)!;
+    },
+    [id, price, budget, channel],
   );
   const wins = f.grains.filter((g) => g > 0).length;
   const middle = f.profit.mid;

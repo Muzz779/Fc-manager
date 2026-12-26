@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/logo";
 import { Button, ButtonLink, Dialog, Note, ToastHost } from "@/components/ui";
 import { cx } from "@/lib/cx";
@@ -91,12 +91,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const saveFailed = useStore((s) => s.saveFailed);
   const [more, setMore] = useState(false);
   const free = path.startsWith("/app/setup") || path.startsWith("/app/settings");
-  useEffect(() => setMore(false), [path]);
 
   const item = (n: (typeof NAV)[number], block = true) => {
     const on = isOn(path, n.href);
     return (
-      <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}
+      <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} onClick={() => setMore(false)}
         className={cx("flex items-center gap-3 rounded-ctl px-3 font-[620]", block ? "py-2" : "py-3", on ? "bg-ink text-panel" : "text-ink hover:bg-inset")}>
         <Icon d={n.icon} />{n.label}
       </Link>
@@ -135,7 +134,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <p className="type-small">This is a made-up example. Change anything you like. <Link href="/app/setup" className="font-[650] underline underline-offset-2">Set up your own</Link></p>
             </aside>
           )}
-          <main id="main" className="mx-auto max-w-[72rem] px-4 pb-28 pt-6 sm:px-8 sm:pt-10 lg:pb-16">
+          <main id="main" className="mx-auto max-w-[72rem] px-4 pb-28 pt-6 sm:px-8 sm:pt-10 lg:pb-16 print:p-0">
             {!ready ? <Loading /> : has || free ? children : <Welcome />}
           </main>
         </div>

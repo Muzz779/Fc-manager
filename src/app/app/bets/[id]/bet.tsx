@@ -44,7 +44,7 @@ function Detail({ bet }: { bet: Bet }) {
 
   const say: Record<VerdictKind, { title: string; text: string }> = {
     waiting: { title: "Waiting for results", text: `Log what you spend and what comes back. Once a week is enough. The verdict needs about ${m(STOP_FLOOR * bet.targetCost)} of evidence before it will say stop.` },
-    scale: { title: "This one works. Put more in.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(bet.targetCost)}. Raise the daily budget by about a fifth, wait a week, and check again. Doubling it overnight usually breaks it.` },
+    scale: { title: "This one works. Put more in.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(bet.targetCost)}. ${channel.kind === "paid" ? "Raise the daily budget by about a fifth, wait a week, and check again. Doubling it overnight usually breaks it." : "Give it about a fifth more time each week, and check it still works. Free channels run out of easy wins before paid ones do."}` },
     stop: { title: "Stop this one", text: `There is at least a 90% chance that one ${one} really costs more than your limit of ${m(bet.targetCost)}. More money will not change that. A different idea might.` },
     unclear: { title: "Too close to call", text: `You reached the limit without a clear answer. Treat it as a no unless you can name one thing you would change, then test that as a new bet.` },
     keep: {
@@ -186,7 +186,7 @@ function EntryTable({ bet }: { bet: Bet }) {
   const hours = rows.some((r) => r.hours > 0);
   if (!rows.length) return null;
   return (
-    <div className="mt-4 relative overflow-x-auto">
+    <div className="relative mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Logged results">
       <table className="w-full min-w-[30rem] tabular-nums">
         <thead>
           <tr className="type-small border-b border-edge text-right text-soft">

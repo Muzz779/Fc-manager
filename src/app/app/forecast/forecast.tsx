@@ -55,7 +55,7 @@ export function ForecastScreen() {
                     <input type="radio" name="channel" className="sr-only" checked={on} onChange={() => setPicked(p.channel.id)} />
                     <span className="block font-[650]">{p.channel.name}</span>
                     <span className={cx("type-small flex items-center gap-1.5", on ? "" : "text-soft")}>
-                      <GrainMark className="!w-4" />{wins(p.forecast.grains)} of 50 make money{p.forecast.learned ? ", using your results" : ""}
+                      <GrainMark chaff={wins(p.forecast.grains) < 25} className="!w-4" />{wins(p.forecast.grains)} of 50 make money{p.forecast.learned ? ", using your results" : ""}
                     </span>
                   </label>
                 );
@@ -95,7 +95,7 @@ export function ForecastScreen() {
           <GrainTable values={f.grains} format={m} what="Money made or lost" />
           <details className="type-small mt-2">
             <summary className="link w-fit">Where these numbers come from</summary>
-            <div className="mt-2 relative overflow-x-auto">
+            <div className="relative mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Where the numbers come from">
               <table className="w-full min-w-[32rem]">
                 <thead><tr className="border-b border-edge text-left text-soft"><th scope="col" className="py-1.5 pr-3 font-[600]">Step</th><th scope="col" className="pr-3 font-[600]">Low</th><th scope="col" className="pr-3 font-[600]">Middle</th><th scope="col" className="pr-3 font-[600]">High</th><th scope="col" className="font-[600]">Source</th></tr></thead>
                 <tbody>

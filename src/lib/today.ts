@@ -1,6 +1,6 @@
 import { channelById, channelsFor, channelWhy } from "./engine/channels";
 import { resolveStages, unknowns } from "./engine/forecast";
-import { LAUNCH, STEAM_EVENTS, addDays, daysBetween } from "./engine/launch";
+import { LAUNCH, STEAM_EVENTS, daysBetween, taskDate } from "./engine/launch";
 import { MODELS } from "./engine/models";
 import { bottleneck, buildPlan, type Plan } from "./engine/plan";
 import { count, money, number, percent, shortDate } from "./format";
@@ -61,7 +61,7 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
         why: `${so}, against a limit of ${m(bet.targetCost)} each. Stopping now keeps ${m(Math.max(0, bet.cap - v.totals.cost))} for something else.` });
     } else if (v.kind === "scale") {
       steps.push({ id: `scale-${bet.id}`, urgent: true, href, cta: "Open the bet", title: `Put more into “${bet.name}”`,
-        why: `${so}. It beats your limit of ${m(bet.targetCost)} with at least 90% certainty. Raise the daily budget by a fifth.` });
+        why: `${so}. It beats your limit of ${m(bet.targetCost)} with at least 90% certainty. ${channelById(bet.channel).kind === "paid" ? "Raise the daily budget by a fifth." : "Give it about a fifth more time each week."}` });
     } else if (v.kind === "unclear") {
       steps.push({ id: `decide-${bet.id}`, urgent: true, href, cta: "Close it", title: `“${bet.name}” has reached its cap`,
         why: `${so}. That is not enough to call it. End it, write down what you saw, and only repeat it if you change something.` });
@@ -116,7 +116,7 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
   if (w.launchDate) {
     const due = LAUNCH[w.model].tasks
       .filter((t) => !w.doneTasks.includes(t.id))
-      .map((t) => ({ t, date: addDays(w.launchDate!, t.week * 7) }))
+      .map((t) => ({ t, date: taskDate(t, w.launchDate!) }))
       .filter(({ date }) => daysBetween(day, date) <= 7)
       .sort((a, b) => a.date.localeCompare(b.date));
     if (due.length) {

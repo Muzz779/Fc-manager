@@ -82,10 +82,10 @@ export default function Page() {
         <p className="measure mt-3 text-soft">Some things have no public figure we trust. These are ours, and you should know which they are.</p>
         <h3 className="type-head mt-7">People from ads buy less often than your usual visitors</h3>
         <p className="measure mt-1">So your own rates are multiplied by these before an ad forecast. Your real results replace them.</p>
-        <div className="relative mt-3 max-w-2xl overflow-x-auto">
-          <table className="w-full min-w-[26rem] tabular-nums">
+        <div className="relative mt-3 max-w-2xl overflow-x-auto" tabIndex={0} role="region" aria-label="Multipliers">
+          <table className="w-full whitespace-nowrap tabular-nums [&_td]:pl-3 [&_th:not(:first-child)]:pl-3">
             <thead><tr className="type-small border-b border-edge text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Who, and which step</th><th scope="col" className="font-[600]">Low</th><th scope="col" className="font-[600]">Middle</th><th scope="col" className="font-[600]">High</th></tr></thead>
-            <tbody>{COLD_ROWS.map(([label, v]) => <tr key={label} className="border-b border-line text-right"><th scope="row" className="py-2.5 text-left font-[500]">{label}</th>{v.map((n, i) => <td key={i}>× {n}</td>)}</tr>)}</tbody>
+            <tbody>{COLD_ROWS.map(([label, v]) => <tr key={label} className="border-b border-line text-right"><th scope="row" className="whitespace-normal py-2.5 text-left font-[500]">{label}</th>{v.map((n, i) => <td key={i}>× {n}</td>)}</tr>)}</tbody>
           </table>
         </div>
         <ul className="measure mt-7 list-disc space-y-2 pl-5">

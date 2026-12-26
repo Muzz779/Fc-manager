@@ -74,8 +74,8 @@ export default function Home() {
           <p className="mt-3 text-[1.0625rem] text-soft">Most marketing tools never show you this number. Ask them for it.</p>
           <ButtonLink href="/how-it-decides" look="plain" className="mt-5">Read the full method</ButtonLink>
         </div>
-        <div className="panel relative overflow-x-auto p-5 sm:p-7">
-          <table className="w-full min-w-[24rem]">
+        <div className="panel relative overflow-x-auto p-5 sm:p-7" tabIndex={0} role="region" aria-label="How often the rule is right">
+          <table className="w-full">
             <caption className="mb-3 text-left font-[650]">What the rule said, out of 100 campaigns</caption>
             <thead>
               <tr className="type-small border-b border-edge text-left text-soft">
@@ -90,7 +90,7 @@ export default function Home() {
                 <tr key={r.truth} className="border-b border-line last:border-0">
                   <th scope="row" className="py-3 pr-3 text-left font-[600]">{r.truth === 0.5 ? "Half your limit" : r.truth === 2 ? "Double your limit" : r.truth === 1 ? "Right on it" : r.truth < 1 ? "30% under" : "40% over"}</th>
                   {(["scale", "stop"] as const).map((k) => (
-                    <td key={k} className="w-[30%] py-3 pr-4">
+                    <td key={k} className="w-[27%] py-3 pr-2 sm:w-[30%] sm:pr-4">
                       <span className="flex items-center gap-2">
                         <span aria-hidden className="block h-3 rounded-r-[3px]" style={{ width: `${r[k] * 0.62}%`, minWidth: 2, background: k === "scale" ? "var(--good)" : "var(--bad)" }} />
                         {r[k]}
@@ -110,7 +110,7 @@ export default function Home() {
           <div>
             <h2 className="type-title">Selling a game? Start with the bad news.</h2>
             <p className="mt-3 text-[1.0625rem] text-soft">
-              Put $500 of Facebook ads behind a $15 game and {gameWins === 0 ? "not one of these futures" : `${gameWins} of these futures`} makes the money back. Thresh says so on day one, then points you at what does move wishlists: a demo, the right festivals and creators who already play your genre.
+              Put $500 of Facebook ads behind a $15 game and {gameWins === 0 ? "not one of these futures" : `${gameWins} of these futures`} makes the money back. Thresh says so on day one, then points you at what more often moves wishlists: a demo, the right festivals and creators who already play your genre.
             </p>
             <ButtonLink href="/examples" look="plain" className="mt-5">Open the example game</ButtonLink>
           </div>

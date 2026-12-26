@@ -50,7 +50,7 @@ export function Field({ label, help, error, children, className, optional }: {
 
 export const Input = ({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) => <input className={cx("field", className)} {...rest} />;
 export const Textarea = ({ className, rows = 3, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
-  <textarea rows={rows} className={cx("field resize-y", className)} {...rest} />
+  <textarea rows={rows} className={cx("field max-h-[32rem] resize-y [field-sizing:content]", className)} style={{ minHeight: `calc(${rows}lh + 1.5rem)` }} {...rest} />
 );
 export const Select = ({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => (
   <div className={cx("relative", className)}>

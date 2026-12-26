@@ -54,18 +54,18 @@ export function Report() {
           <p className="type-head measure !font-[620]">{headline}</p>
           <section aria-labelledby="r-bets" className="mt-10">
             <h2 id="r-bets" className="type-head">What we tried</h2>
-            <div className="relative mt-2 overflow-x-auto">
-              <table className="w-full min-w-[36rem] tabular-nums">
-                <thead><tr className="type-small border-b border-edge text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Bet</th><th scope="col" className="font-[600]">Cost</th><th scope="col" className="font-[600]">{many.charAt(0).toUpperCase() + many.slice(1)}</th><th scope="col" className="font-[600]">Each</th><th scope="col" className="font-[600]">Limit</th><th scope="col" className="pl-6 text-left font-[600]">Verdict</th></tr></thead>
+            <div className="relative mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Bets in this report">
+              <table className="w-full tabular-nums [&_td]:pl-4 [&_thead_th:not(:first-child)]:pl-4">
+                <thead><tr className="type-small border-b border-edge text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Bet</th><th scope="col" className="font-[600]">Cost</th><th scope="col" className="font-[600]">{many.charAt(0).toUpperCase() + many.slice(1)}</th><th scope="col" className="font-[600]">Each</th><th scope="col" className="hidden font-[600] sm:table-cell">Limit</th><th scope="col" className="hidden text-left font-[600] sm:table-cell">Verdict</th></tr></thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.bet.id} className="border-b border-line text-right">
-                      <th scope="row" className="py-3 pr-4 text-left font-normal"><span className="type-sub block">{r.bet.name}</span><span className="type-small text-soft">{channelById(r.bet.channel).name}{r.bet.status === "ended" ? ", ended" : ""}</span></th>
-                      <td>{m(r.t.cost)}</td><td>{number(r.t.conversions)}</td><td>{r.t.conversions ? m(r.t.cost / r.t.conversions) : "–"}</td><td>{m(r.bet.targetCost)}</td><td className="pl-6 text-left"><VerdictWord kind={r.kind} /></td>
+                      <th scope="row" className="py-3 text-left font-normal"><span className="type-sub block">{r.bet.name}</span><span className="type-small text-soft">{channelById(r.bet.channel).name}{r.bet.status === "ended" ? ", ended" : ""}</span><span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden"><VerdictWord kind={r.kind} /><span className="type-small text-soft">Limit {m(r.bet.targetCost)}</span></span></th>
+                      <td>{m(r.t.cost)}</td><td>{number(r.t.conversions)}</td><td>{r.t.conversions ? m(r.t.cost / r.t.conversions) : "–"}</td><td className="hidden sm:table-cell">{m(r.bet.targetCost)}</td><td className="hidden text-left sm:table-cell"><VerdictWord kind={r.kind} /></td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot><tr className="text-right font-[700]"><th scope="row" className="py-3 text-left">Total</th><td>{m(sum.cost)}</td><td>{number(sum.won)}</td><td>{each ?? "–"}</td><td /><td /></tr></tfoot>
+                <tfoot><tr className="text-right font-[700]"><th scope="row" className="py-3 text-left">Total</th><td>{m(sum.cost)}</td><td>{number(sum.won)}</td><td>{each ?? "–"}</td><td className="hidden sm:table-cell" /><td className="hidden sm:table-cell" /></tr></tfoot>
               </table>
             </div>
             {sum.hours > 0 && <p className="type-small mt-2 text-soft">{w.hourlyValue > 0 ? `Cost is ${m(sum.spend)} spent plus ${count(sum.hours, "hour", "hours")} at ${m(w.hourlyValue)}.` : `Not counted: ${count(sum.hours, "hour", "hours")} of your own time.`}</p>}
@@ -78,7 +78,7 @@ export function Report() {
             <section aria-labelledby="r-next"><h2 id="r-next" className="type-head">What happens next</h2>
               <ol className="mt-3 list-decimal space-y-2.5 pl-5">{next.map((s) => <li key={s.id}><strong>{s.title}.</strong> <span className="text-soft">{s.why}</span></li>)}</ol></section>
           </div>
-          <p className="type-small mt-12 text-soft">“Scale it” and “Stop” mean at least 90% sure, judged against a limit set before the money was spent. Made with Thresh.</p>
+          <p className="type-small mt-12 text-soft print:mt-6">“Scale it” and “Stop” mean at least 90% sure, judged against a limit set before the money was spent. Made with Thresh.</p>
         </>
       )}
     </>

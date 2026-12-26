@@ -17,7 +17,7 @@ export async function allow(bucket: string, max: number, windowSeconds: number):
     if (Math.random() < 0.01) void db().query("delete from usage_count where starts < now() - interval '2 days'").catch(() => {});
     return rows[0].used <= max;
   }
-  if (memory.size > 5000) for (const [k, v] of memory) if (v.starts < starts) memory.delete(k);
+  if (memory.size > 5000) for (const [k, v] of memory) if (v.starts < Date.now() / 1000 - 2 * 86400) memory.delete(k);
   const now = memory.get(bucket);
   const used = now?.starts === starts ? now.used + 1 : 1;
   memory.set(bucket, { starts, used });
