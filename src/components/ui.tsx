@@ -1,0 +1,249 @@
+"use client";
+import Link from "next/link";
+import {
+  createContext, useContext, useEffect, useId, useRef, useState,
+  type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
+import { cx } from "@/lib/cx";
+
+
+type Look = "main" | "plain" | "quiet" | "danger";
+const LOOK: Record<Look, string> = {
+  main: "bg-blue text-on-blue hover:bg-blue-deep",
+  plain: "border border-edge bg-panel text-ink hover:border-ink hover:bg-inset",
+  quiet: "text-blue hover:bg-inset",
+  danger: "border border-bad bg-panel text-bad hover:bg-bad-bg",
+};
+export const buttonClass = (look: Look = "main", small = false, extra?: string) =>
+  cx(
+    "inline-flex items-center justify-center gap-2 rounded-ctl font-[650] text-center transition-colors disabled:opacity-50",
+    small ? "min-h-9 px-3 py-1.5 text-[0.925rem]" : "min-h-11 px-4 py-2",
+    LOOK[look], extra,
+  );
+
+export function Button({ look, small, className, type = "button", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look; small?: boolean }) {
+  return <button type={type} className={buttonClass(look, small, className)} {...rest} />;
+}
+export function ButtonLink({ look, small, className, ...rest }: ComponentProps<typeof Link> & { look?: Look; small?: boolean }) {
+  return <Link className={buttonClass(look, small, className as string)} {...rest} />;
+}
+
+/** Wires label, help and error to a control. */
+export function Field({ label, help, error, children, className, optional }: {
+  label: ReactNode; help?: ReactNode; error?: string | null; className?: string; optional?: boolean;
+  children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: boolean }) => ReactNode;
+}) {
+  const id = useId();
+  const described = cx(help ? `${id}-help` : null, error ? `${id}-error` : null) || undefined;
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="mb-1 block font-[620]">
+        {label}{optional && <span className="font-normal text-soft"> (optional)</span>}
+      </label>
+      {help && <p id={`${id}-help`} className="type-small mb-1.5 text-soft">{help}</p>}
+      {children({ id, "aria-describedby": described, "aria-invalid": error ? true : undefined })}
+      {error && <p id={`${id}-error`} role="alert" className="type-small mt-1.5 font-[600] text-bad">{error}</p>}
+    </div>
+  );
+}
+
+export const Input = ({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) => <input className={cx("field", className)} {...rest} />;
+export const Textarea = ({ className, rows = 3, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+  <textarea rows={rows} className={cx("field resize-y", className)} {...rest} />
+);
+export const Select = ({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => (
+  <div className={cx("relative", className)}>
+    <select className="field appearance-none truncate pr-9" {...rest}>{children}</select>
+    <svg aria-hidden viewBox="0 0 12 8" className="pointer-events-none absolute right-3 top-1/2 w-3 -translate-y-1/2 fill-none stroke-soft stroke-2"><path d="m1 1.5 5 5 5-5" /></svg>
+  </div>
+);
+
+/** Reads "1 200,50", "1,200.50" and "1200.5" alike, and only reports numbers. */
+export function readNumber(raw: string): number | null {
+  let s = raw.replace(/[^\d.,-]/g, "");
+  if (!/\d/.test(s)) return null;
+  const comma = s.lastIndexOf(",");
+  const dot = s.lastIndexOf(".");
+  if (comma > dot && !/^-?\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(/,/g, "");
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+const tidyShown = (v: number) => String(Number(v.toPrecision(10)));
+
+/**
+ * A number box that lets people type freely. Percent boxes show 12 and store 0.12.
+ * `onValue(null)` means it was cleared.
+ */
+export function NumberInput({ value, onValue, unit, percent, min = 0, max, className, onBlur, ...rest }: {
+  value: number | null | undefined; onValue: (v: number | null) => void;
+  /** Shown inside the box: a currency symbol before, or a word after. */
+  unit?: { before?: string; after?: string }; percent?: boolean; min?: number; max?: number;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "min" | "max">) {
+  const shown = value === null || value === undefined ? "" : tidyShown(percent ? value * 100 : value);
+  const [draft, setDraft] = useState<string | null>(null);
+  const before = unit?.before;
+  const after = percent ? "%" : unit?.after;
+  const top = max ?? (percent ? 1 : undefined);
+  return (
+    <div className={cx("field flex items-center gap-1.5 !py-0 focus-within:border-blue focus-within:outline-3 focus-within:outline-blue", className)}>
+      {before && <span aria-hidden className="shrink-0 text-soft">{before}</span>}
+      <input
+        inputMode="decimal" autoComplete="off"
+        className="min-h-[2.65rem] w-full min-w-0 bg-transparent tabular-nums outline-none"
+        value={draft ?? shown}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = readNumber(e.target.value);
+          if (n === null) return onValue(null);
+          let v = percent ? n / 100 : n;
+          v = Math.max(min, top === undefined ? v : Math.min(top, v));
+          onValue(v);
+        }}
+        onBlur={(e) => { setDraft(null); onBlur?.(e); }}
+        {...rest}
+      />
+      {after && <span aria-hidden className="shrink-0 text-soft">{after}</span>}
+    </div>
+  );
+}
+
+/** A small set of choices, all visible. Real radio buttons underneath. */
+export function Choice<T extends string>({ legend, value, options, onChange, hideLegend, className }: {
+  legend: string; value: T; options: { id: T; label: ReactNode }[]; onChange: (v: T) => void; hideLegend?: boolean; className?: string;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={className}>
+      <legend className={hideLegend ? "sr-only" : "mb-1.5 font-[620]"}>{legend}</legend>
+      <div className="inline-flex flex-wrap gap-1 rounded-ctl bg-inset p-1">
+        {options.map((o) => (
+          <label key={o.id} className="relative">
+            <input type="radio" name={name} checked={value === o.id} onChange={() => onChange(o.id)} className="peer absolute inset-0 opacity-0" />
+            <span className="block rounded-[4px] px-3 py-1.5 text-[0.95rem] font-[600] text-soft peer-checked:bg-panel peer-checked:text-ink peer-checked:shadow-[0_1px_2px_rgb(20_35_59/0.25)] peer-hover:text-ink peer-focus-visible:outline-3 peer-focus-visible:outline-blue">
+              {o.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Dialog({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref} aria-labelledby={id}
+      onClose={onClose}
+      onMouseDown={(e) => { if (e.target === ref.current) ref.current?.close(); }}
+      className={cx("panel m-auto max-h-[92dvh] w-[min(100%-1.5rem,var(--w))] overflow-auto p-0 max-sm:mb-3", wide ? "[--w:48rem]" : "[--w:34rem]")}
+    >
+      {open && (
+        <div className="p-5 sm:p-7">
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <h2 id={id} className="type-head">{title}</h2>
+            <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="-mr-2 -mt-1.5 grid size-10 shrink-0 place-items-center rounded-ctl text-soft hover:bg-inset hover:text-ink">
+              <svg viewBox="0 0 16 16" className="size-4 fill-none stroke-current stroke-2" aria-hidden><path d="m2 2 12 12M14 2 2 14" /></svg>
+            </button>
+          </div>
+          {children}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+export function Note({ kind = "info", children, className }: { kind?: "info" | "warn" | "bad" | "good"; children: ReactNode; className?: string }) {
+  const look = { info: "bg-inset text-ink", warn: "bg-warn-bg text-warn", bad: "bg-bad-bg text-bad", good: "bg-good-bg text-good" }[kind];
+  return <div className={cx("type-small rounded-ctl px-3.5 py-2.5", look, className)}>{children}</div>;
+}
+
+export function PageHead({ title, children, actions }: { title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 sm:mb-8">
+      <div className="measure">
+        <h1 className="type-title">{title}</h1>
+        {children && <div className="mt-2.5 text-[1.0625rem] text-soft">{children}</div>}
+      </div>
+      {actions && <div className="no-print flex flex-wrap gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="rounded-panel border border-dashed border-edge px-6 py-10 sm:px-10">
+      <h2 className="type-head">{title}</h2>
+      <div className="measure mt-2 text-soft">{children}</div>
+      {action && <div className="mt-5 flex flex-wrap gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/** Copies text and says so, for screen readers as well. */
+export function CopyButton({ text, label = "Copy", done = "Copied", ...rest }: { text: string | (() => string); label?: string; done?: string; look?: Look; small?: boolean; className?: string; disabled?: boolean }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const t = setTimeout(() => setState("idle"), 2200);
+    return () => clearTimeout(t);
+  }, [state]);
+  return (
+    <Button
+      look="plain" small {...rest}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
+          setState("done");
+        } catch {
+          setState("failed");
+        }
+      }}
+    >
+      <span aria-live="polite">{state === "done" ? done : state === "failed" ? "Select it and copy by hand" : label}</span>
+    </Button>
+  );
+}
+
+interface Toast { id: number; text: string; action?: { label: string; run: () => void } }
+const ToastContext = createContext<(text: string, action?: Toast["action"]) => void>(() => {});
+export const useToast = () => useContext(ToastContext);
+export function ToastHost({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [show] = useState(() => {
+    let next = 0;
+    return (text: string, action?: Toast["action"]) => setToast({ id: ++next, text, action });
+  });
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), toast.action ? 9000 : 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  return (
+    <ToastContext value={show}>
+      {children}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 lg:bottom-6">
+        {toast && (
+          <div key={toast.id} className="toast pointer-events-auto flex items-center gap-4 rounded-ctl bg-ink px-4 py-3 text-panel">
+            <span>{toast.text}</span>
+            {toast.action && (
+              <button type="button" className="font-[700] text-inherit underline underline-offset-3" onClick={() => { toast.action!.run(); setToast(null); }}>
+                {toast.action.label}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </ToastContext>
+  );
+}

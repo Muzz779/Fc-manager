@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --sky: light-dark(#dfe8ee, #0f1c31);
+  --panel: light-dark(#ffffff, #182841);
+  --inset: light-dark(#f1f5f8, #203351);
+  --line: light-dark(#c3d0db, #34496b);
+  --edge: light-dark(#6d7f95, #7f95b5);
+  --ink: light-dark(#14233b, #edf3f9);
+  --soft: light-dark(#46566f, #b3c2d6);
+  --blue: light-dark(#2347c5, #9db8ff);
+  --blue-deep: light-dark(#1a3799, #c0d1ff);
+  --on-blue: light-dark(#ffffff, #0f1c31);
+  --wheat: #f2b632;
+  --husk: light-dark(#8a5a05, #ffe0a0);
+  --good: light-dark(#24653f, #86d9a8);
+  --good-bg: light-dark(#dff0e4, #173b2c);
+  --bad: light-dark(#b5301f, #ffa396);
+  --bad-bg: light-dark(#fbe3df, #4a2026);
+  --warn: light-dark(#7a4d00, #ffd27a);
+  --warn-bg: light-dark(#fdf0cf, #423413);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-sky: var(--sky);
+  --color-panel: var(--panel);
+  --color-inset: var(--inset);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-blue: var(--blue);
+  --color-blue-deep: var(--blue-deep);
+  --color-on-blue: var(--on-blue);
+  --color-wheat: var(--wheat);
+  --color-husk: var(--husk);
+  --color-good: var(--good);
+  --color-good-bg: var(--good-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --font-sans: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --radius-ctl: 6px;
+  --radius-panel: 12px;
+  --breakpoint-xs: 26rem;
+}
+
+@layer base {
+  html { background: var(--sky); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+  body { color: var(--ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--wheat); color: #14233b; }
+  button, summary, label, select { cursor: pointer; }
+  button:disabled, input:disabled { cursor: not-allowed; }
+  input[type="number"]::-webkit-inner-spin-button { appearance: none; }
+  input[type="number"] { appearance: textfield; }
+  dialog { color: inherit; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+/* One family. Width does the work a second typeface would. */
+@utility type-hero {
+  font-stretch: 118%; font-weight: 800; line-height: 0.98; letter-spacing: -0.028em;
+  font-size: clamp(2.35rem, 1.1rem + 5.2vw, 5.25rem);
+}
+@utility type-title {
+  font-stretch: 115%; font-weight: 780; line-height: 1.06; letter-spacing: -0.02em;
+  font-size: clamp(1.7rem, 1.25rem + 1.7vw, 2.6rem);
+}
+@utility type-head {
+  font-stretch: 110%; font-weight: 730; line-height: 1.2; letter-spacing: -0.012em; font-size: 1.3rem;
+}
+@utility type-sub { font-weight: 680; line-height: 1.35; font-size: 1.0625rem; }
+@utility type-figure {
+  font-stretch: 105%; font-weight: 720; line-height: 1.05; letter-spacing: -0.02em; font-size: 1.75rem;
+}
+@utility type-small { font-size: 0.9rem; line-height: 1.5; }
+
+@utility wrap { width: min(100% - 2.5rem, 76rem); margin-inline: auto; }
+@utility measure { max-width: 62ch; }
+@utility link { color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  &:hover { text-decoration-thickness: 2px; } }
+
+@utility field {
+  width: 100%; min-height: 2.75rem; padding: 0.55rem 0.75rem; border-radius: var(--radius-ctl);
+  border: 1px solid var(--edge); background: var(--panel); color: var(--ink); font-size: 1rem;
+  &::placeholder { color: var(--soft); opacity: 0.85; }
+  &:focus-visible { outline: 3px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
+  &[aria-invalid="true"] { border-color: var(--bad); }
+}
+@utility panel { background: var(--panel); border-radius: var(--radius-panel); }
+
+/* Grains slide to their new place when the numbers change. */
+.grain { transition: transform 620ms cubic-bezier(0.22, 0.9, 0.3, 1); }
+.grain-kernel { fill: var(--wheat); stroke: var(--husk); }
+.grain-crease { stroke: var(--husk); }
+.grain-chaff { fill: transparent; stroke: var(--edge); }
+@keyframes pour { from { translate: 0 var(--fall); opacity: 0; } 30% { opacity: 1; } }
+.grain-pour { animation: pour 900ms cubic-bezier(0.3, 0.1, 0.25, 1) backwards; }
+
+dialog::backdrop { background: rgb(10 20 38 / 0.55); }
+@keyframes rise { from { translate: 0 10px; opacity: 0; } }
+dialog[open], .toast { animation: rise 180ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  .grain-kernel { fill: CanvasText; stroke: CanvasText; }
+  .grain-chaff { stroke: CanvasText; }
+}
+@media print {
+  :root { color-scheme: light; --sky: #fff; }
+  .no-print { display: none !important; }
+  .panel { border: 1px solid var(--line); break-inside: avoid; }
+}

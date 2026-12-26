@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { parseDate, parseNumber, readCsv, type CsvResult } from "@/lib/csv";
+import { normaliseUrl, slug, trackedLink } from "@/lib/links";
+import { checkText, duplicates } from "@/lib/studio/check";
+import { buildPrompt, parseAnswer } from "@/lib/studio/brief";
+import { formatById } from "@/lib/studio/formats";
+
+const ok = (r: ReturnType<typeof readCsv>) => {
+  if ("error" in r) throw new Error(r.error);
+  return r as CsvResult;
+};
+
+describe("ad platform exports", () => {
+  it("reads a Google Ads file with its title rows and totals", () => {
+    const r = ok(readCsv('Campaign report\n"December 1, 2026 - December 3, 2026"\nDay,Campaign,Clicks,Avg. CPC,Cost,Conversions,Cost / conv.\n2026-12-01,A,"1,204",0.50,602.00,12.00,50.17\n2026-12-01,B,10,1,10.00,1.00,10\n2026-12-02,A,5,1,5.50,0.00,0\nTotal: Account,,1219,,617.50,13.00,47.5\n'));
+    expect(r.rows).toEqual([
+      { date: "2026-12-01", cost: 612, clicks: 1214, conversions: 13 },
+      { date: "2026-12-02", cost: 5.5, clicks: 5, conversions: 0 },
+    ]);
+    expect(r.skipped).toBe(1);
+  });
+  it("reads a Meta export and ignores look-alike columns", () => {
+    const r = ok(readCsv('\uFEFF"Day","Cost per result","Amount spent (ZAR)","Link clicks","Results","CPC (All)"\r\n"2026-12-05","12.5","250.00","80","20","3.1"\r\n'));
+    expect(r.rows[0]).toEqual({ date: "2026-12-05", cost: 250, clicks: 80, conversions: 20 });
+    expect(r.columns.cost).toBe("Amount spent (ZAR)");
+  });
+  it("reads semicolons and decimal commas", () => {
+    const r = ok(readCsv("Date;Cost;Clicks;Conversions\n25/12/2026;1.234,50;10;2\n"));
+    expect(r.rows[0]).toEqual({ date: "2026-12-25", cost: 1234.5, clicks: 10, conversions: 2 });
+    expect(r.ambiguousDates).toBe(false);
+  });
+  it("flags dates that could be read two ways, and works them out when it can", () => {
+    const r = ok(readCsv("Date,Cost\n03/04/2026,5\n", { dayFirst: true }));
+    expect(r.ambiguousDates).toBe(true);
+    expect(r.rows[0].date).toBe("2026-04-03");
+    expect(ok(readCsv("Date,Cost\n03/04/2026,5\n03/25/2026,5\n", { dayFirst: true })).rows[0].date).toBe("2026-03-04");
+  });
+  it("explains what is wrong with a file it cannot use", () => {
+    expect(readCsv("")).toEqual({ error: "empty" });
+    expect(readCsv("a,b\n1,2")).toEqual({ error: "no-header" });
+    expect(readCsv("Date,Cost\nTotal,5")).toEqual({ error: "no-rows" });
+  });
+  it("parses numbers and dates people really export", () => {
+    expect([parseNumber("R 1 234,56"), parseNumber("$1,234.56"), parseNumber("1,234"), parseNumber("0,5"), parseNumber("--"), parseNumber("1.234.567")])
+      .toEqual([1234.56, 1234.56, 1234, 0.5, 0, 1234567]);
+    expect(parseDate("Dec 5, 2026", false)).toBe("2026-12-05");
+    expect(parseDate("5 December 2026", false)).toBe("2026-12-05");
+    expect(parseDate("31/02/2026", true)).toBeNull();
+  });
+});
+
+describe("tracked links", () => {
+  it("keeps names consistent and existing parameters intact", () => {
+    expect(trackedLink({ url: "shop.co.za/deal?ref=1#top", source: "Face Book", medium: "paid_social", campaign: "Été Sale & More!" }))
+      .toBe("https://shop.co.za/deal?ref=1&utm_source=face-book&utm_medium=paid_social&utm_campaign=ete-sale-and-more#top");
+  });
+  it("rejects things that are not web addresses", () => {
+    for (const bad of ["", "hello", "javascript:alert(1)", "ftp://a.com", "two words.com", "mailto:a@b.co"]) expect(normaliseUrl(bad), bad).toBeNull();
+    expect(normaliseUrl("localhost:3000/x")?.port).toBe("3000");
+  });
+  it("slugs non-Latin names", () => expect(slug("夏の セール")).not.toBe(""));
+});
+
+describe("copy checks", () => {
+  const rsa = formatById("google-rsa")!;
+  const steam = formatById("steam-page")!;
+  const head = rsa.fields[0];
+  it("blocks what Google would reject", () => {
+    expect(checkText("x".repeat(31), head, rsa)[0].level).toBe("block");
+    expect(checkText("Call now!", head, rsa).some((i) => i.level === "block")).toBe(true);
+    expect(checkText("水".repeat(16), head, rsa)[0].level).toBe("block");
+    expect(checkText("Burst pipe? Call Harbour", head, rsa)).toEqual([]);
+  });
+  it("questions claims and stock phrases without flagging innocent words", () => {
+    expect(checkText("Guaranteed results", head, rsa)[0].match).toBe("Guaranteed");
+    expect(checkText("Elevate your home", head, rsa)[0].match).toBe("Elevate");
+    expect(checkText("The best", head, rsa)).toHaveLength(1);
+    expect(checkText("Bestselling elevator parts", head, rsa)).toEqual([]);
+    expect(checkText("Out now! Dig deep.", steam.fields[0], steam)[0].match).toBe("Out now");
+  });
+  it("spots repeats", () => expect([...duplicates(["Fast fix", "fast  FIX.", "Other", ""])]).toEqual([1]));
+  it("reads an answer pasted from a chat assistant", () => {
+    const got = parseAnswer('Sure!\n```json\n{"headline":["A","B"],"description":"One","path":[],"evil":"x"}\n```', rsa);
+    expect(got).toEqual({ headline: ["A", "B"], description: ["One"] });
+    expect(parseAnswer("no json here", rsa)).toBeNull();
+    expect(parseAnswer('{"nope":1}', rsa)).toBeNull();
+  });
+  it("puts limits and facts in the prompt", () => {
+    const p = buildPrompt(rsa, { name: "Harbour", offer: "Plumbing", audience: "", proof: "", customerWords: "", avoid: "", goal: "Call" }, true);
+    expect(p).toContain("at most 30 characters");
+    expect(p).toContain("Harbour");
+    expect(p).not.toContain("Never say:");
+  });
+});

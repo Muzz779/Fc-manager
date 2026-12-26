@@ -1,0 +1,218 @@
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { showStage } from "@/components/app/numbers";
+import { symbolOf } from "@/components/app/details";
+import { useBusiness, usePlan } from "@/components/app/use";
+import { Grains, GrainMark, GrainTable } from "@/components/grains";
+import { ButtonLink, Field, Note, NumberInput, PageHead } from "@/components/ui";
+import { cx } from "@/lib/cx";
+import { SOURCES } from "@/lib/data/sources";
+import { channelWhy, type ChannelId } from "@/lib/engine/channels";
+import { forecast, levers, resolveStages, unknowns } from "@/lib/engine/forecast";
+import { count, number, percent, tidy } from "@/lib/format";
+import { learnedByChannel, toBusiness } from "@/lib/workspace";
+
+const wins = (grains: number[]) => grains.filter((g) => g > 0).length;
+
+export function ForecastScreen() {
+  const { w, model, m } = useBusiness();
+  const plan = usePlan();
+  const b = toBusiness(w);
+  const learned = useMemo(() => learnedByChannel(w), [w]);
+  const [picked, setPicked] = useState<ChannelId | null>(null);
+  const [typed, setBudget] = useState<number | null>(null);
+  const budget = typed && typed > 0 ? typed : tidy(plan.testBudget);
+  const option = plan.paid.find((p) => p.channel.id === picked) ?? plan.paid[0];
+  const channel = option.channel;
+  const key = JSON.stringify([b, channel.id, budget, learned[channel.id]]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const f = useMemo(() => forecast(b, channel.id, budget, learned[channel.id])!, [key]);
+  const good = wins(f.grains);
+  const stages = resolveStages(b, channel);
+  const best = plan.paid[0];
+
+  const head = {
+    test: { title: `${best.channel.name} ${/ads$|campaigns$/.test(best.channel.name) ? "are" : "is"} worth a test`, text: "The odds are in your favour, but not by enough to skip the test. Spend a little, then let the results decide." },
+    careful: { title: "Worth a small test, with your eyes open", text: "At today's numbers the odds of hitting your target are below even. A small capped test is fair. A big budget is not." },
+    "fix-first": { title: "Don't buy ads yet", text: `At today's numbers, ads for ${model.id === "steam" || model.id === "mobile" ? "this game" : "this business"} would most likely lose money. Fix the leak below or start with something that costs hours instead.` },
+  }[plan.stance];
+
+  return (
+    <>
+      <PageHead title={head.title} actions={<ButtonLink look="plain" href="/app/numbers">Change my numbers</ButtonLink>}>{head.text}</PageHead>
+
+      <section aria-labelledby="paid" className="panel overflow-hidden lg:grid lg:grid-cols-[17.5rem_1fr]">
+        <div className="border-b border-line p-5 lg:border-b-0 lg:border-r">
+          <h2 id="paid" className="type-sub mb-2">Paid options, best odds first</h2>
+          <fieldset>
+            <legend className="sr-only">Choose a channel to forecast</legend>
+            <div className="-mx-2 space-y-1">
+              {plan.paid.map((p) => {
+                const on = p.channel.id === channel.id;
+                return (
+                  <label key={p.channel.id} className={cx("block rounded-ctl px-3 py-2.5 has-focus-visible:outline-3 has-focus-visible:outline-blue", on ? "bg-ink text-panel" : "hover:bg-inset")}>
+                    <input type="radio" name="channel" className="sr-only" checked={on} onChange={() => setPicked(p.channel.id)} />
+                    <span className="block font-[650]">{p.channel.name}</span>
+                    <span className={cx("type-small flex items-center gap-1.5", on ? "" : "text-soft")}>
+                      <GrainMark className="!w-4" />{wins(p.forecast.grains)} of 50 make money{p.forecast.learned ? ", using your results" : ""}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+          <Field label="Budget for the test" className="mt-5" help={`${m(tidy(plan.testBudget))} is enough to learn something.`}>
+            {(p) => <NumberInput {...p} value={budget} unit={{ before: symbolOf(w.currency) }} onValue={setBudget} />}
+          </Field>
+          {w.monthlyBudget > 0 && budget > w.monthlyBudget && (
+            <Note kind="warn" className="mt-3">That is {number(budget / w.monthlyBudget)} times your monthly budget. A smaller test may end without an answer, so save up or pick something that costs hours.</Note>
+          )}
+        </div>
+
+        <div className="p-5 sm:p-8">
+          <h3 className="type-head">{good === 0 ? "None of 50 futures make" : good === 1 ? "1 of 50 futures makes" : `${good} of 50 futures make`} money</h3>
+          <p className="mb-5 mt-1 text-soft">{channelWhy(channel, w.model)}</p>
+          <Grains pour values={f.grains} mark={0} good="above" floor={-budget} format={m} markLabel="Break even" goodLabel="make money" badLabel="lose money"
+            summary={`Fifty equally likely results of spending ${m(budget)} on ${channel.name}. ${good} make money. The middle result is ${m(f.profit.mid)}.`} />
+          <dl className="mt-6 grid gap-x-8 gap-y-4 border-t border-line pt-5 sm:grid-cols-3">
+            {[
+              [`Cost of one ${model.event.one}`, f.costPerEvent.mid, `Likely ${m(f.costPerEvent.low)} to ${m(f.costPerEvent.high)}`],
+              [model.id === "store" ? "Orders you would get" : `New ${model.customer.many}`, null, `Likely ${number(Math.round(f.customers.low))} to ${number(Math.round(f.customers.high))}`],
+              ["Back for every 1 spent, over time", null, `Likely ${f.returnPerUnit.low.toFixed(1)} to ${f.returnPerUnit.high.toFixed(1)}`],
+            ].map(([label, , range], i) => (
+              <div key={i}>
+                <dt className="type-small text-soft">{label}</dt>
+                <dd className="type-figure mt-0.5">{i === 0 ? m(f.costPerEvent.mid) : i === 1 ? number(Math.round(f.customers.mid)) : f.returnPerUnit.mid.toFixed(1)}</dd>
+                <dd className="type-small text-soft">{range}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <ButtonLink href={`/app/bets/new?channel=${channel.id}&cap=${budget}`} look={plan.stance === "fix-first" ? "plain" : "main"}>Set up this bet</ButtonLink>
+            {plan.stance === "fix-first" && <span className="type-small text-soft">You can still run it. Keep the cap small.</span>}
+          </div>
+          <GrainTable values={f.grains} format={m} what="Money made or lost" />
+          <details className="type-small mt-2">
+            <summary className="link w-fit">Where these numbers come from</summary>
+            <div className="mt-2 relative overflow-x-auto">
+              <table className="w-full min-w-[32rem]">
+                <thead><tr className="border-b border-edge text-left text-soft"><th scope="col" className="py-1.5 pr-3 font-[600]">Step</th><th scope="col" className="pr-3 font-[600]">Low</th><th scope="col" className="pr-3 font-[600]">Middle</th><th scope="col" className="pr-3 font-[600]">High</th><th scope="col" className="font-[600]">Source</th></tr></thead>
+                <tbody>
+                  {model.stages.map((s) => {
+                    const x = stages[s.key]!;
+                    const src = SOURCES[x.source];
+                    return (
+                      <tr key={s.key} className="border-b border-line align-top last:border-0">
+                        <th scope="row" className="py-2 pr-3 text-left font-[600]">{s.label}</th>
+                        {[x.low, x.mid, x.high].map((v, i) => <td key={i} className="py-2 pr-3 tabular-nums">{showStage(s.kind, v, w.currency)}</td>)}
+                        <td className="py-2">{x.own ? (w.numbers[s.key]?.sure ? "You measured it" : "Your guess") : src.url ? <a className="link" href={src.url} target="_blank" rel="noreferrer">{src.publisher}</a> : src.title}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {channel.mood && <p className="mt-2 max-w-prose text-soft">People from {channel.name} {channel.mood === "searching" ? "are looking for you, so your usual rates are lowered only slightly" : "were not looking for you, so your usual rates are lowered by about a third"}. That discount is our judgement. <Link className="link" href="/how-it-decides">How it decides</Link></p>}
+              {f.learned && <p className="mt-2 text-soft">The cost of one {model.event.one} already leans on your own bets on this channel.</p>}
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <Leaks />
+      <Gaps />
+      <Effort />
+    </>
+  );
+}
+
+function Leaks() {
+  const { w, m } = useBusiness();
+  const plan = usePlan();
+  const list = levers(toBusiness(w), plan.paid[0]?.channel).filter((l) => l.gain > 1.02);
+  const top = list[0]?.gain ?? 1;
+  if (!list.length) return null;
+  return (
+    <section id="leaks" aria-labelledby="leaks-h" className="mt-14">
+      <h2 id="leaks-h" className="type-title">What is holding you back</h2>
+      <p className="measure mt-2 text-soft">Each step, brought up to a good level on its own, and how much more the same spend would bring back.</p>
+      <div className="mt-5 divide-y divide-line border-y border-line">
+        {list.map((l, i) => (
+          <details key={l.key} open={i === 0} className="group">
+            <summary className="grid items-center gap-x-6 gap-y-1 py-4 sm:grid-cols-[13rem_1fr_7rem_1.25rem]">
+              <span className="type-sub">{l.def.label}</span>
+              <span className="flex items-center gap-3">
+                <span aria-hidden className="block h-3.5 rounded-r-[4px] bg-wheat" style={{ width: `${Math.max(2, ((l.gain - 1) / (top - 1)) * 62)}%`, boxShadow: "inset 0 0 0 1px var(--husk)" }} />
+                <span className="font-[650] tabular-nums">+{Math.round((l.gain - 1) * 100)}%</span>
+              </span>
+              <span className="type-small text-soft tabular-nums">{showStage(l.def.kind, l.now, w.currency)} to {showStage(l.def.kind, l.good, w.currency)}</span>
+              <svg aria-hidden viewBox="0 0 12 8" className="w-3 fill-none stroke-soft stroke-2 transition-transform group-open:rotate-180 max-sm:hidden"><path d="m1 1.5 5 5 5-5" /></svg>
+            </summary>
+            <div className="measure pb-6">
+              <h3 className="font-[680]">{l.def.fix.title}</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5">{l.def.fix.steps.map((s) => <li key={s}>{s}</li>)}</ul>
+              {!l.own && l.def.scope !== "traffic" && <p className="type-small mt-3 text-soft">Based on a benchmark, not your number. <Link className="link" href="/app/numbers">Add yours</Link> before you act on this.</p>}
+              {l.def.kind === "money" && l.def.scope === "traffic" && <p className="type-small mt-3 text-soft">Good means {m(l.good)} or less.</p>}
+            </div>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Gaps() {
+  const { w } = useBusiness();
+  const plan = usePlan();
+  const list = unknowns(toBusiness(w), plan.paid[0]?.channel).slice(0, 3).filter((u) => u.share > 0.08);
+  return (
+    <section aria-labelledby="gaps" className="mt-14">
+      <h2 id="gaps" className="type-title">What would make this sharper</h2>
+      <p className="measure mt-2 text-soft">Most of the spread in your forecast comes from not knowing these.</p>
+      <ul className="mt-5 grid gap-x-10 gap-y-6 md:grid-cols-3">
+        {list.map((u) => (
+          <li key={u.key} className="border-t-2 border-ink pt-3">
+            <p className="type-figure">{percent(u.share, 0)}</p>
+            <p className="font-[620]">of the doubt is “{u.def.label.toLowerCase()}”</p>
+            <p className="mt-1.5 text-soft">
+              {u.def.scope === "traffic" ? "Only a real test can tell you this one. That is what the first bet is for."
+                : w.numbers[u.key]?.sure ? "You have measured it. What is left is ordinary month-to-month swing."
+                : <>{u.def.help} <Link className="link" href="/app/numbers">{u.own ? "Swap the guess for the real figure" : "Add it"}</Link></>}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Effort() {
+  const { w, model, m } = useBusiness();
+  const plan = usePlan();
+  const learned = learnedByChannel(w);
+  return (
+    <section aria-labelledby="effort" className="mt-14">
+      <h2 id="effort" className="type-title">Things that cost hours, not money</h2>
+      <p className="measure mt-2 text-soft">No forecast here, on purpose. Results depend on you, and we found no public figures worth trusting. Try one, log it as a bet, and it gets a forecast of its own from your results.</p>
+      <div className="mt-5 divide-y divide-line border-y border-line">
+        {plan.effort.map((c) => {
+          const l = learned[c.id];
+          return (
+            <details key={c.id} className="group">
+              <summary className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-4">
+                <span className="measure flex-1 basis-72"><span className="type-sub">{c.name}</span><span className="block text-soft">{channelWhy(c, w.model)}</span></span>
+                <span className="type-small text-soft tabular-nums">
+                  {l && l.conversions > 0 ? <strong className="text-ink">{m(l.cost / l.conversions)} per {model.event.one} so far</strong> : `About ${count(c.hours, "hour", "hours")} over ${count(Math.round(c.minDays / 7), "week", "weeks")}`}
+                </span>
+              </summary>
+              <div className="measure pb-6">
+                <ol className="list-decimal space-y-1.5 pl-5">{c.setup.map((s) => <li key={s}>{s}</li>)}</ol>
+                <ButtonLink look="plain" small className="mt-4" href={`/app/bets/new?channel=${c.id}`}>Set up this bet</ButtonLink>
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
