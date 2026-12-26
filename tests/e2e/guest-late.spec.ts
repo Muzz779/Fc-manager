@@ -117,7 +117,7 @@ test("a damaged save does not lock the app, and is kept", async ({ page }) => {
 test("a browser that cannot save says so instead of saying added", async ({ page }) => {
   await openExample(page, "Tidewater Plumbing");
   await page.goto("/app/bets");
-  await page.getByRole("link", { name: /Boiler/ }).first().click();
+  await page.getByRole("link", { name: /boiler/i }).first().click();
   await expect(page.getByRole("heading", { name: "Results" })).toBeVisible();
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
   await page.getByLabel("Money spent").fill("12");
@@ -129,7 +129,7 @@ test("a browser that cannot save says so instead of saying added", async ({ page
 test("after adding results the first number is ready for the next line", async ({ page }) => {
   await openExample(page, "Tidewater Plumbing");
   await page.goto("/app/bets");
-  await page.getByRole("link", { name: /Boiler/ }).first().click();
+  await page.getByRole("link", { name: /boiler/i }).first().click();
   await page.getByLabel("Money spent").fill("12");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText("Results added")).toBeVisible();

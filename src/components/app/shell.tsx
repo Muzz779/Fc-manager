@@ -122,7 +122,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [more, setMore] = useState(false);
   const router = useRouter();
   // Fetched ahead, so that a connection lost halfway does not lock the other screens.
-  useEffect(() => { if (ready) for (const n of NAV) router.prefetch(n.href); }, [ready, router]);
+  useEffect(() => {
+    if (!ready) return;
+    // Never at the cost of the screen somebody is waiting for.
+    const t = setTimeout(() => { for (const n of NAV) router.prefetch(n.href); }, 4000);
+    return () => clearTimeout(t);
+  }, [ready, router]);
   const free = path.startsWith("/app/setup") || path.startsWith("/app/settings");
   const [narrow, tools] = [NAV.slice(0, 5), NAV.slice(5)];
 

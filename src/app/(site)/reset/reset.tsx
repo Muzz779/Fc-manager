@@ -19,7 +19,7 @@ export function Reset() {
       setState("busy");
       setError(null);
       try {
-        const { error: bad } = await authClient().resetPassword({ newPassword: password, token });
+        const { error: bad } = await (await authClient()).resetPassword({ newPassword: password, token });
         if (bad) { setError(authMessage(bad)); return setState("form"); }
         setState("done");
       } catch {

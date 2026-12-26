@@ -3,7 +3,6 @@ import Link from "next/link";
 import {
   createContext, useContext, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
 } from "react";
 import { cx } from "@/lib/cx";
 
@@ -50,7 +49,7 @@ export function Field({ label, help, error, children, className, optional }: {
 }
 
 export const Input = ({ className, ...rest }: ComponentProps<"input">) => <input className={cx("field", className)} {...rest} />;
-export const Textarea = ({ className, rows = 3, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) => (
+export const Textarea = ({ className, rows = 3, ...rest }: ComponentProps<"textarea">) => (
   <textarea rows={rows} className={cx("field max-h-[32rem] resize-y [field-sizing:content]", className)} style={{ minHeight: `calc(${rows}lh + 1.5rem)` }} {...rest} />
 );
 export const Select = ({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => (
@@ -207,6 +206,9 @@ export function CopyButton({ text, label = "Copy", done = "Copied", ...rest }: {
   const [state, setState] = useState<"idle" | "done">("idle");
   // The browser may forbid copying. Then the text is laid out, selected, ready for the keyboard.
   const [byHand, setByHand] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // An opening dialog gives the focus to its first button, so this comes after it.
+  useEffect(() => { if (byHand !== null) { box.current?.focus(); box.current?.select(); } }, [byHand]);
   useEffect(() => {
     if (state === "idle") return;
     const t = setTimeout(() => setState("idle"), 2200);
@@ -230,7 +232,7 @@ export function CopyButton({ text, label = "Copy", done = "Copied", ...rest }: {
       </Button>
       <Dialog open={byHand !== null} onClose={() => setByHand(null)} title="Copy this by hand">
         <p className="mb-3">Your browser would not let this page copy. The text is selected, so copy it the way you usually do.</p>
-        <Textarea readOnly autoFocus aria-label="Text to copy" rows={6} value={byHand ?? ""} onFocus={(e) => e.currentTarget.select()} />
+        <Textarea ref={box} readOnly aria-label="Text to copy" rows={6} value={byHand ?? ""} />
       </Dialog>
     </>
   );

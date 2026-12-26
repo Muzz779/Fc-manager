@@ -140,7 +140,7 @@ test("a backup survives a wiped browser", async ({ page }) => {
 test("the report adds up", async ({ page }) => {
   await openExample(page, "Tidewater Plumbing");
   await page.goto("/app/report");
-  await page.getByRole("radio", { name: "Everything" }).check();
+  await page.getByRole("radio", { name: "All", exact: true }).check();
   const rows = page.getByRole("table").getByRole("row");
   await expect(rows.last()).toContainText("Total");
   const money = async (i: number) => Number((await rows.nth(i).getByRole("cell").first().innerText()).replace(/[^\d.]/g, ""));

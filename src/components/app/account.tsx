@@ -40,7 +40,7 @@ function SignIn({ canReset }: { canReset: boolean }) {
     if (mode === "up" && password.length < 10) return setError("Use at least 10 characters for the password.");
     setBusy(true);
     try {
-      const c = authClient();
+      const c = await authClient();
       const e = email.trim();
       const { error: bad } = mode === "forgot" ? await c.requestPasswordReset({ email: e, redirectTo: "/reset" })
         : mode === "up" ? await c.signUp.email({ email: e, password, name: e.split("@")[0] }) : await c.signIn.email({ email: e, password });
@@ -97,7 +97,7 @@ function SignedIn({ email }: { email: string }) {
     setBusy(true);
     try {
       if (!force) { await syncNow(); if (unsaved()) return setAsking("out"); }
-      const { error: bad } = await authClient().signOut();
+      const { error: bad } = await (await authClient()).signOut();
       if (bad) return toast("Could not sign out. Check your connection.");
       // The next person at this computer should not see it.
       useStore.getState().leaveAccount();
@@ -128,7 +128,7 @@ function SignedIn({ email }: { email: string }) {
           setBusy(true);
           setError(null);
           try {
-            const { error: bad } = await authClient().changePassword({ currentPassword: password, newPassword: next, revokeOtherSessions: true });
+            const { error: bad } = await (await authClient()).changePassword({ currentPassword: password, newPassword: next, revokeOtherSessions: true });
             if (bad) return setError(authMessage(bad));
             setAsking(null);
             setRound((r) => r + 1);
@@ -157,7 +157,7 @@ function SignedIn({ email }: { email: string }) {
           setBusy(true);
           setError(null);
           try {
-            const { error: bad } = await authClient().deleteUser({ password });
+            const { error: bad } = await (await authClient()).deleteUser({ password });
             if (bad) return setError(authMessage(bad));
             useStore.getState().leaveAccount();
             useSync.setState({ state: "idle", problem: undefined, message: undefined });
@@ -194,7 +194,7 @@ function Devices() {
   const toast = useToast();
   useEffect(() => {
     let live = true;
-    void authClient().listSessions().then(({ data }) => {
+    void authClient().then((c) => c.listSessions()).then(({ data }) => {
       if (live && data) setList(data.map((s) => ({ id: s.id, name: nameOf(s.userAgent ?? ""), seen: localDay(new Date(s.updatedAt)) })));
     }).catch(() => { /* Only a convenience. The rest of the page still works. */ });
     return () => { live = false; };
@@ -209,7 +209,7 @@ function Devices() {
           <Button look="plain" small className="mt-3" disabled={busy} onClick={async () => {
             setBusy(true);
             try {
-              const { error } = await authClient().revokeOtherSessions();
+              const { error } = await (await authClient()).revokeOtherSessions();
               if (error) return toast(authMessage(error));
               setList((x) => x && x.slice(0, 1));
               toast("Every other device is signed out");

@@ -1,5 +1,5 @@
 "use client";
-import { createAuthClient } from "better-auth/client";
+import type { createAuthClient } from "better-auth/client";
 import { create } from "zustand";
 
 export interface Me { cloud: boolean; reset: boolean; down: boolean; ai: "on" | "off" | "sign-in"; user: { id: string; email: string } | null; home: string | null }
@@ -21,7 +21,8 @@ export function refreshMe(): Promise<Me | null> {
 }
 
 let client: ReturnType<typeof createAuthClient> | undefined;
-export const authClient = () => (client ??= createAuthClient({ baseURL: window.location.origin }));
+/** Fetched the first time somebody signs in or out, so that everybody else does not wait for it. */
+export const authClient = async () => (client ??= (await import("better-auth/client")).createAuthClient({ baseURL: window.location.origin }));
 
 /** Better Auth's own wording is written for developers. */
 export function authMessage(e: { code?: string; status?: number; message?: string } | null | undefined): string {
