@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { Button, Empty, Field, Input, Note, NumberInput, PageHead, useToast } from "@/components/ui";
 import { SPLIT_SURE, SPLIT_SURE_EARLY, compareSplit, judgeSplit } from "@/lib/engine/stats";
 import { number, percent } from "@/lib/format";
+import { cx } from "@/lib/cx";
 import { edit, useWorkspace } from "@/lib/store";
 import { newId, type Split as SplitTest } from "@/lib/workspace";
 
@@ -16,7 +17,7 @@ export function Split() {
       </PageHead>
       {!w.splits.length ? (
         <Empty title="Which one is better?" action={<Button onClick={add}>Compare two versions</Button>}>Show both versions during the same days, to the same kind of people. Otherwise you are comparing Tuesdays with Saturdays.</Empty>
-      ) : <div className="space-y-7">{w.splits.map((s) => <One key={s.id} s={s} />)}</div>}
+      ) : <div className="space-y-16">{w.splits.map((s) => <One key={s.id} s={s} />)}</div>}
     </>
   );
 }
@@ -31,7 +32,7 @@ function One({ s }: { s: SplitTest }) {
   const names = { a: s.a.label.trim() || "Version A", b: s.b.label.trim() || "Version B" };
   const best = r?.winner ? names[r.winner] : null;
   return (
-    <section aria-label={s.name || "Comparison"} className="panel p-5 sm:p-8">
+    <section aria-label={s.name || "Comparison"} className="border-t-2 border-ink pt-7">
       <div className="grid gap-6 md:grid-cols-2">
         <Field label="What are you comparing?" className="md:col-span-2">{(p) => <Input {...p} maxLength={120} value={s.name} placeholder="Button wording on the booking page" onChange={(e) => put({ name: e.target.value })} />}</Field>
         {(["a", "b"] as const).map((k) => (
@@ -44,10 +45,10 @@ function One({ s }: { s: SplitTest }) {
         ))}
       </div>
       {r && (
-        <div className="mt-7 grid items-center gap-x-10 gap-y-6 border-t border-line pt-6 lg:grid-cols-[1fr_1.1fr]" aria-live="polite">
+        <div className={cx("mt-8 grid items-center gap-x-14 gap-y-8 p-6 sm:p-10 lg:grid-cols-[1fr_1.1fr]", best ? "field-go" : r.few ? "field-wait" : "field-dusk")} aria-live="polite">
           <div>
-            <h2 className="type-head">{best ? `Use “${best}”` : r.few ? "Too few actions to say anything" : "No clear winner yet"}</h2>
-            <p className="mt-1.5 text-soft">
+            <h2 className="type-title">{best ? `Use “${best}”` : r.few ? "Too few actions to say anything" : "No clear winner yet"}</h2>
+            <p className="mt-4 text-[1.05rem]">
               {percent(r.rateA)} acted on “{names.a}”, {percent(r.rateB)} on “{names.b}”.{" "}
               {best ? `It is at least ${percent(r.more > 0 ? SPLIT_SURE_EARLY : SPLIT_SURE, r.more > 0 ? 1 : 0)} certain that it is truly better.`
                 : r.more > 0 ? `If one is really a quarter better, you need about ${number(r.more)} more people on each to be sure of it. Until then the lead can still flip.` : "With this many people, any real difference is probably small. Pick the one you prefer and test something bolder."}
@@ -74,11 +75,11 @@ function Lift({ low, mid, high, name }: { low: number; mid: number; high: number
   const signed = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
   return (
     <figure>
-      <figcaption className="type-small text-soft">How much better “{name}” probably is</figcaption>
+      <figcaption className="font-[650]">How much better “{name}” probably is</figcaption>
       <div role="img" aria-label={`Between ${signed(low)} and ${signed(high)}, most likely ${signed(mid)}.`} className="relative mt-7 h-10">
         <div className="absolute inset-x-0 top-1/2 h-px bg-line" /><div className="absolute top-0 h-full w-0.5 -translate-x-1/2 bg-ink" style={{ left: `${x(0)}%` }} />
-        <div className="absolute top-1/2 h-3 -translate-y-1/2 rounded-full bg-wheat" style={{ left: `${x(low)}%`, width: `${Math.max(1, x(high) - x(low))}%`, boxShadow: "inset 0 0 0 1px var(--husk)" }} />
-        <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-ink" style={{ left: `${x(mid)}%` }} />
+        <div className="absolute top-1/2 h-6 -translate-y-1/2 bg-soft" style={{ left: `${x(low)}%`, width: `${Math.max(1, x(high) - x(low))}%` }} />
+        <div className="absolute top-1/2 h-10 w-1.5 -translate-x-1/2 -translate-y-1/2 bg-title" style={{ left: `${x(mid)}%` }} />
         <span className="type-small absolute -top-6 -translate-x-1/2 font-[700]" style={{ left: `clamp(1.5rem, ${x(mid)}%, calc(100% - 1.5rem))` }}>{signed(mid)}</span>
       </div>
       <div aria-hidden className="type-small relative flex justify-between text-soft"><span>{signed(-floor)}</span><span className="absolute -translate-x-1/2" style={{ left: `${x(0)}%` }}>Same</span><span>{signed(reach)}</span></div>

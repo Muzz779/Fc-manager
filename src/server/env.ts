@@ -10,5 +10,6 @@ export function setting(name: string, otherwise: number): number {
   const n = Number(process.env[name]?.trim() || NaN);
   return Number.isFinite(n) && n >= 0 ? n : otherwise;
 }
+export const guestAsked = () => process.env.ALLOW_GUEST_AI === "1";
 /** An open AI endpoint is an open wallet, so visitors only get it in production when asked for by name. */
-export const guestAi = () => process.env.NODE_ENV !== "production" || process.env.ALLOW_GUEST_AI === "1";
+export const guestAi = () => process.env.NODE_ENV !== "production" || guestAsked();

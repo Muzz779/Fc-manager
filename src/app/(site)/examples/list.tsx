@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
+import { cx } from "@/lib/cx";
 import { examples } from "@/lib/examples";
 import { useReady, useStore } from "@/lib/store";
 
@@ -12,12 +13,12 @@ export function ExampleList() {
   const ready = useReady();
   const router = useRouter();
   return (
-    <ul className="mt-8 grid gap-6 lg:grid-cols-2">
+    <ul className="full -mt-8 lg:grid-cols-2! sm:-mt-12">
       {WHAT.map((x) => (
-        <li key={x.id} className="panel flex flex-col items-start p-6 sm:p-8">
-          <h2 className="type-head">{x.title}</h2>
-          <p className="mt-2 text-soft">{x.text}</p>
-          <p className="mb-6 mt-2 text-soft">{x.look}</p>
+        <li key={x.id} className={cx("flex min-h-[30rem] flex-col items-start px-5 py-10 max-lg:[grid-column:full]! sm:px-10 lg:col-auto!", x.id === "example-game" ? "field-dusk" : "field-go")}>
+          <h2 className="type-poster">{x.title}</h2>
+          <p className="mt-5 max-w-[34rem] text-[1.2rem]">{x.text}</p>
+          <p className="mb-8 mt-3 max-w-[34rem]">{x.look}</p>
           <Button className="mt-auto" disabled={!ready} onClick={() => {
             const s = useStore.getState();
             if (s.workspaces[x.id]) s.open(x.id);

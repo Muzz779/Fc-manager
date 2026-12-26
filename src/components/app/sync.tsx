@@ -16,12 +16,22 @@ export function SyncStatus() {
   useEffect(() => { if (ready) startSync(); }, [ready]);
   if (!me?.user) {
     return (
-      <p className="type-small px-1 text-soft">
+      <p className="type-small text-soft">
         {state === "signed-out" ? "You were signed out. " : "Saved in this browser only. "}
         {me?.cloud && <Link href="/app/settings#account" className="link">{state === "signed-out" ? "Sign in" : "Save to an account"}</Link>}
       </p>
     );
   }
-  const text = { idle: "Checking your account", saving: "Saving", saved: "Saved to your account", offline: "Offline. Saved here, will sync later", error: message ?? "Not synced yet", "signed-out": "Sign in to sync" }[state];
-  return <p role="status" className={`type-small px-1 ${state === "error" ? "text-bad" : "text-soft"}`}>{text}</p>;
+  const text = LINE(state, message);
+  return <p role="status" className={`type-small ${state === "error" ? "font-[650] text-bad" : "text-soft"}`}>{text}</p>;
 }
+
+/** Work that is not reaching the account is said at the top of the page, not only at the bottom. */
+export function SyncProblem() {
+  const signedIn = useMe((s) => !!s.me?.user);
+  const { state, message } = useSync();
+  if (!(signedIn && (state === "error" || state === "offline"))) return null;
+  return <p className="field-wait no-print px-5 py-2.5 text-center font-[650]">{LINE(state, message)}</p>;
+}
+
+const LINE = (state: ReturnType<typeof useSync.getState>["state"], message?: string) => ({ idle: "Checking your account", saving: "Saving", saved: "Saved to your account", offline: "Offline. Saved here, will sync later", error: message ?? "Not synced yet", "signed-out": "Sign in to sync" })[state];

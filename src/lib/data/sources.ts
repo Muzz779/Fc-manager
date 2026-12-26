@@ -1,5 +1,5 @@
 /** Every number the engine starts from points at one of these. Shown in full on /benchmarks. */
-export type Confidence = "measured" | "survey" | "vendor" | "estimate";
+export type Confidence = "official" | "measured" | "survey" | "vendor" | "estimate";
 
 export interface Source {
   id: string;
@@ -13,6 +13,7 @@ export interface Source {
 }
 
 export const CONFIDENCE_LABEL: Record<Confidence, string> = {
+  official: "The platform's own rules",
   measured: "Measured from real campaigns or games",
   survey: "Survey, self-reported",
   vendor: "Vendor figure, method unclear",
@@ -113,7 +114,7 @@ const list: Source[] = [
     url: "https://partner.steamgames.com/doc/marketing/upcoming_events",
     period: "Checked 26 Dec 2026",
     sample: "Official dates",
-    confidence: "measured",
+    confidence: "official",
     caveat: "Valve can move dates. Check the page before you commit a launch to one.",
   },
   {
@@ -123,7 +124,7 @@ const list: Source[] = [
     url: "https://partner.steamgames.com/doc/marketing/wishlist",
     period: "Checked 26 Dec 2026",
     sample: "Official rules",
-    confidence: "measured",
+    confidence: "official",
     caveat: "Release emails need no discount. Sale emails need 20% off or more, and nobody is emailed about the same game twice in two weeks.",
   },
   {

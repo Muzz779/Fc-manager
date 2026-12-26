@@ -30,7 +30,7 @@ export function CsvImport({ open, onClose, onRows, eventMany, currency, fx }: { 
   return (
     <Dialog open={open} onClose={close} title="Import results">
       <p>In Google Ads or Meta Ads Manager, open the campaign, split the report by day, and download it as CSV. The file stays on your device.</p>
-      <label className="mt-4 block rounded-ctl border border-dashed border-edge p-5 text-center hover:bg-inset has-focus-visible:outline-3 has-focus-visible:outline-blue">
+      <label className="mt-4 block rounded-ctl border border-dashed border-edge p-5 text-center hover:bg-inset has-focus-visible:outline-3 has-focus-visible:outline-act">
         <span className="link font-[650]">Choose a CSV file</span>
         <input type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" onChange={async (e) => {
           const file = e.target.files?.[0];

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CHANNELS, channelById, type ChannelId } from "./engine/channels";
 import type { Business, Learned } from "./engine/forecast";
 import { targetCost } from "./engine/plan";
-import { judge, type Verdict } from "./engine/verdict";
+import { decide, judge, type Verdict } from "./engine/verdict";
 import { daysBetween } from "./engine/launch";
 import { tidy } from "./format";
 
@@ -34,6 +34,8 @@ export const betSchema = z.object({
   status: z.enum(["running", "ended"]),
   outcome: z.enum(["scale", "stop", "unclear"]).optional(),
   endedOn: day.optional(),
+  /** The limit it was held to on the day it ended, after any correction. */
+  endedLimit: money.optional(),
   lesson: text(1000).optional(),
   entries: z.array(entrySchema).max(MAX_ENTRIES),
 });
@@ -106,9 +108,10 @@ const MOVED = 0.8;
  * once they learn a customer is worth less than they thought, the old limit would lose them money.
  */
 export function limitOf(bet: Bet, w: Workspace): number {
+  if (bet.status === "ended") return bet.endedLimit ?? bet.targetCost;
   const now = targetCost(toBusiness(w), channelById(bet.channel));
   const then = bet.supports ?? bet.targetCost;
-  if (bet.status === "ended" || !(then > 0) || now >= then * MOVED) return bet.targetCost;
+  if (!(then > 0) || now >= then * MOVED) return bet.targetCost;
   return Math.min(bet.targetCost, tidy(bet.targetCost > then ? (bet.targetCost * now) / then : now));
 }
 
@@ -133,11 +136,17 @@ export function judgeBet(bet: Bet, w: Workspace, on = today()): Judged {
   };
 }
 
-/** Channels whose latest finished bet did not work. */
+/** Channels whose latest bet did not work, and would still fail at what a customer is worth today. */
 export function stoppedChannels(w: Workspace): Set<ChannelId> {
   const last = new Map<ChannelId, Bet>();
   for (const b of w.bets) if (b.status === "ended" && (b.endedOn ?? "") >= (last.get(b.channel)?.endedOn ?? "")) last.set(b.channel, b);
-  return new Set([...last].filter(([, b]) => b.outcome === "stop").map(([id]) => id));
+  return new Set([...last].filter(([id, b]) => {
+    if (b.outcome !== "stop" || w.bets.some((x) => x.channel === id && x.status === "running" && x.start >= b.start)) return false;
+    const now = targetCost(toBusiness(w), channelById(id));
+    if (now <= limitOf(b, w)) return true;
+    const t = totals(b, w.hourlyValue);
+    return decide({ cost: t.cost, conversions: t.conversions, targetCost: now, cap: b.cap, daysRunning: t.days, over: true }).kind === "stop";
+  }).map(([id]) => id));
 }
 
 /** What finished and running bets have taught us, by channel. Feeds back into the forecast. */

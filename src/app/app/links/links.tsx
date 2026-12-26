@@ -9,7 +9,7 @@ import { clean, newId, today, type Workspace } from "@/lib/workspace";
 
 export function Links() {
   const w = useWorkspace();
-  return <Screen key={w.id} w={w} />;
+  return <Screen key={`${w.id} ${w.model}`} w={w} />;
 }
 
 function Screen({ w }: { w: Workspace }) {
@@ -34,7 +34,7 @@ function Screen({ w }: { w: Workspace }) {
   return (
     <>
       <PageHead title="Links">Same page, different label for each place you share it. Your analytics can then tell you which one worked.</PageHead>
-      <form noValidate className="panel grid gap-6 p-5 sm:grid-cols-2 sm:p-8" onSubmit={(e) => {
+      <form noValidate className="grid max-w-4xl gap-6 sm:grid-cols-2" onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
         if (!link) { const form = e.currentTarget; requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); return; }
@@ -53,14 +53,14 @@ function Screen({ w }: { w: Workspace }) {
         <Field label="Campaign" help="The push this belongs to, such as “spring sale”." error={tried ? errors.campaign : null}>{(p) => <Input {...p} maxLength={80} value={campaign} onChange={(e) => setCampaign(e.target.value)} />}</Field>
         <Field label="Which version?" help="Tells two ads or posts apart." optional>{(p) => <Input {...p} maxLength={80} value={detail} onChange={(e) => setDetail(e.target.value)} />}</Field>
         <div className="sm:col-span-2">
-          <output className="block break-all rounded-ctl bg-inset px-4 py-3" aria-label="Your link">{link ?? <span className="text-soft">Your link appears here</span>}</output>
+          <output className="field-go block break-all px-5 py-5 text-[1.15rem] font-[650]" aria-label="Your link">{link ?? <span className="text-soft">Your link appears here</span>}</output>
           <Button type="submit" className="mt-4">Save this link</Button>
         </div>
       </form>
       {w.links.length > 0 && (
-        <section aria-labelledby="saved" className="mt-10">
-          <h2 id="saved" className="type-head">Saved links</h2>
-          <ul className="mt-2 divide-y divide-line border-y border-line">
+        <section aria-labelledby="saved" className="mt-16">
+          <h2 id="saved" className="type-title">Saved links</h2>
+          <ul className="mt-5 divide-y divide-line border-b border-line border-t-2 border-t-ink">
             {w.links.map((l) => (
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
                 <div className="min-w-0 flex-1 basis-64"><p className="type-sub">{l.label}</p><p className="type-small truncate text-soft" title={l.url}>{l.url}</p><p className="type-small text-soft">{shortDate(l.created, true)}</p></div>

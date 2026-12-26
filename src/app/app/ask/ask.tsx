@@ -69,8 +69,8 @@ function Chat() {
       <>
         <PageHead title="Ask">Ask anything about your marketing, answered from your own numbers and bets.</PageHead>
         {ai === "checking" ? <p className="text-soft">One moment…</p> : (
-          <div className="panel p-6 sm:p-8">
-            <h2 className="type-head">{ai === "sign-in" ? "Sign in to ask here" : "Take your numbers to any AI chat"}</h2>
+          <div className="border-t-2 border-ink pt-7">
+            <h2 className="type-title">{ai === "sign-in" ? "Sign in to ask here" : "Take your numbers to any AI chat"}</h2>
             <p className="measure mb-5 mt-2 text-soft">{ai === "sign-in" ? "Answers here need an account. Or copy a summary of your business and paste it into an AI chat you already use." : "The built-in assistant is not switched on for this site. Copy a full summary of your business, paste it into ChatGPT, Claude or Gemini, and ask there."}</p>
             <div className="flex flex-wrap items-center gap-4">
               <CopyButton small={false} look="main" label="Copy my summary" done="Copied. Paste it into your AI chat" text={() => `${ASK_RULES}\n\n<numbers>\n${facts()}\n</numbers>\n\nMy question: `} />
@@ -94,8 +94,8 @@ function Chat() {
       )}
       <div role="log" aria-label="Conversation" aria-busy={busy} className="space-y-6">
         {messages.map((x, i) => x.role === "user"
-          ? <p key={i} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-panel bg-ink px-4 py-2.5 text-panel"><span className="sr-only">You asked: </span>{x.content}</p>
-          : <div key={i} className="panel max-w-3xl px-5 py-4"><Rich text={x.content} /></div>)}
+          ? <p key={i} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-[1.4rem] bg-ink px-5 py-3 text-page"><span className="sr-only">You asked: </span>{x.content}</p>
+          : <div key={i} className="max-w-3xl border-t-2 border-ink pt-5 text-[1.0625rem]"><Rich text={x.content} /></div>)}
         {busy && messages.at(-1)?.role === "user" && <p className="text-soft">Reading your numbers…</p>}
       </div>
       {error && <Note kind="bad" className="mt-5"><span role="alert">{error}</span></Note>}

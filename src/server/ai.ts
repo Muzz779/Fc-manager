@@ -1,12 +1,12 @@
 import "server-only";
 import { currentUser } from "./auth";
-import { aiOn, cloudOn, guestAi, setting } from "./env";
+import { aiOn, cloudOn, guestAi, guestAsked, setting } from "./env";
 import { sameOrigin, say } from "./http";
 import { allow, visitor } from "./limit";
 
 export type AiState = "on" | "off" | "sign-in";
 export const aiState = (signedIn: boolean): AiState =>
-  !aiOn() ? "off" : signedIn ? "on" : cloudOn() ? "sign-in" : guestAi() ? "on" : "off";
+  !aiOn() ? "off" : signedIn ? "on" : cloudOn() && !guestAsked() ? "sign-in" : guestAi() ? "on" : "off";
 
 export const MODEL = { write: process.env.AI_WRITE_MODEL || "anthropic/claude-sonnet-5.6", ask: process.env.AI_ASK_MODEL || "anthropic/claude-sonnet-5.6" };
 

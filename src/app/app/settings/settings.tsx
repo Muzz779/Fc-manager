@@ -38,32 +38,32 @@ export function Settings() {
 
   return (
     <>
-      <PageHead title="Settings" />
-      <div className="space-y-6">
+      <PageHead field="dusk" title="Settings" />
+      <div className="">
         {w && (
-          <section aria-labelledby="s-biz" className="panel p-5 sm:p-8">
-            <h2 id="s-biz" className="type-head mb-5">{w.name}</h2>
+          <section aria-labelledby="s-biz" className="ledger">
+            <h2 id="s-biz" className="type-title mb-5">{w.name}</h2>
             <div className="grid gap-6 sm:grid-cols-2">
-              <Field label="Name">{(p) => <Input key={w.id} {...p} maxLength={80} defaultValue={w.name} onBlur={(e) => { const name = e.target.value.trim(); if (name) patch({ name }); else e.target.value = w.name; }} />}</Field>
+              <Field label="Name">{(p) => <Input key={`${w.id} ${w.name}`} {...p} maxLength={80} defaultValue={w.name} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== w.name) patch({ name }); else e.target.value = w.name; }} />}</Field>
               <CurrencyField w={w} onChange={patch} />
             </div>
             <p className="type-small mt-3 text-soft">Changing the currency relabels amounts you have typed. It does not convert them. {RATE_NOTE}</p>
           </section>
         )}
         {w && (
-          <section id="story" aria-labelledby="s-story" className="panel p-5 sm:p-8">
-            <h2 id="s-story" className="type-head">What the Studio knows</h2>
+          <section id="story" aria-labelledby="s-story" className="ledger">
+            <h2 id="s-story" className="type-title mb-2">What the Studio knows</h2>
             <p className="mb-5 mt-1 text-soft">Drafts can only be as specific as this.</p>
             <StoryFields key={w.id} full w={w} onChange={patch} />
           </section>
         )}
         <Account />
-        <section aria-labelledby="s-data" className="panel p-5 sm:p-8">
-          <h2 id="s-data" className="type-head">Backups</h2>
+        <section aria-labelledby="s-data" className="ledger">
+          <h2 id="s-data" className="type-title mb-2">Backups</h2>
           <p className="measure mt-1 text-soft">Clearing your browser data deletes anything that only lives here. Keep a copy, or use one to move to another device.</p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Button look="plain" disabled={!list.length} onClick={() => { download(`thresh-backup-${today()}.json`, JSON.stringify({ app: "thresh", version: 1, workspaces: list }, null, 1), "application/json"); toast("Backup downloaded"); }}>Download a backup</Button>
-            <label className="inline-flex min-h-11 items-center rounded-ctl border border-edge bg-panel px-4 font-[650] hover:border-ink hover:bg-inset has-focus-visible:outline-3 has-focus-visible:outline-blue">
+            <label className="inline-flex min-h-11 items-center rounded-full border-2 border-ink px-6 min-h-13! font-[700] transition-colors hover:bg-ink hover:text-page has-focus-visible:outline-3 has-focus-visible:outline-act">
               Restore from a backup
               <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
             </label>
@@ -86,8 +86,8 @@ export function Settings() {
           {importError && <Note kind="bad" className="mt-4"><span role="alert">{importError}</span></Note>}
         </section>
         {w && (
-          <section aria-labelledby="s-del" className="px-1 pt-4">
-            <h2 id="s-del" className="type-sub">Delete {w.name}</h2>
+          <section aria-labelledby="s-del" className="ledger">
+            <h2 id="s-del" className="type-title mb-3">Delete {w.name}</h2>
             <p className="mb-3 text-soft">Its numbers, bets, copy and links go with it.</p>
             <Button look="danger" onClick={() => setDeleting(true)}>Delete {w.name}</Button>
           </section>

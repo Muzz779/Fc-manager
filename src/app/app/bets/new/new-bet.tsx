@@ -8,7 +8,7 @@ import { channelById, channelsFor, channelWhy, type ChannelId } from "@/lib/engi
 import { addDays } from "@/lib/engine/launch";
 import { likelyCost } from "@/lib/engine/forecast";
 import { testBudget } from "@/lib/engine/plan";
-import { MIN_DAYS_TO_SCALE, STOP_FLOOR } from "@/lib/engine/verdict";
+import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR } from "@/lib/engine/verdict";
 import { count, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
 import { MAX_BETS, defaultTargetCost, learnedByChannel, newId, toBusiness, today } from "@/lib/workspace";
@@ -36,7 +36,7 @@ function Form({ onMade }: { onMade: () => void }) {
   const [id, setId] = useState<ChannelId>((options.find((c) => c.id === asked) ?? options[0]).id);
   const channel = channelById(id);
   const target0 = tidy(defaultTargetCost(w, id));
-  const capAsked = Number(params.get("cap"));
+  const capAsked = params.get("for") === w.id ? Number(params.get("cap")) : 0;
   const [name, setName] = useState("");
   const [why, setWhy] = useState("");
   const [start, setStart] = useState(today);
@@ -65,11 +65,14 @@ function Form({ onMade }: { onMade: () => void }) {
   };
   const tooSmall = !effort && limit < STOP_FLOOR * Math.min(targetCost, likely) * 0.999;
   // Enough to prove that it works, but not that it does not.
-  const oneSided = !tooSmall && limit < STOP_FLOOR * targetCost * 0.999;
+  const buys = Math.floor(limit / Math.min(targetCost, likely));
+  // At the likely price, chance alone would leave it short of the five a win needs.
+  const few = !effort && !tooSmall && buys < MIN_CONVERSIONS_TO_SCALE * 1.6;
+  const oneSided = !few && !tooSmall && limit < STOP_FLOOR * targetCost * 0.999;
   const days = Math.max(channel.minDays, MIN_DAYS_TO_SCALE);
 
   return (
-    <form noValidate onSubmit={(e) => {
+    <form noValidate className="full" onSubmit={(e) => {
       e.preventDefault();
       setTried(true);
       if (Object.values(errors).some(Boolean)) {
@@ -86,9 +89,9 @@ function Form({ onMade }: { onMade: () => void }) {
       done.current = true;
       router.push(`/app/bets/${bet}`);
     }}>
-      <PageHead title="Start a bet">Decide what losing looks like now, while you are calm. You cannot change the limits once it is running.</PageHead>
-      <div className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]">
-        <div className="panel grid gap-6 p-5 sm:p-8">
+      <PageHead field="wait" title="Start a bet">Decide what losing looks like now, while you are calm. You cannot change the limits once it is running.</PageHead>
+      <div className="grid items-start gap-14 lg:grid-cols-[1fr_25rem]">
+        <div className="grid gap-7">
           <Field label="Where">
             {(p) => (
               <Select {...p} value={id} onChange={(e) => { setId(e.target.value as ChannelId); setTarget(null); setCap(null); }}>
@@ -124,13 +127,14 @@ function Form({ onMade }: { onMade: () => void }) {
           </div>
           {targetCost > target0 * 1.05 && target0 > 0 && <Note kind="warn">At {m(targetCost)} each you would miss your own target return. Only do this if your numbers page is out of date.</Note>}
           {tooSmall && <Note kind="warn">This cap is too small to give an answer. Below {m(STOP_FLOOR * Math.min(targetCost, likely))} the result is mostly luck.</Note>}
+          {few && <Note kind="warn">This probably buys about {count(buys, model.event.one, model.event.many)}. It takes {MIN_CONVERSIONS_TO_SCALE} to call a win, so a good ad may still end undecided. {m(tidy(enough))} is a fairer test.</Note>}
           {oneSided && <Note>This is enough to show that it works. If it does not, it may end unclear: a firm “stop” takes about {m(STOP_FLOOR * targetCost)}, because you can afford to pay so much for one {model.event.one}.</Note>}
           {!effort && w.monthlyBudget > 0 && limit > w.monthlyBudget && <Note kind="warn">The cap is above your monthly budget of {m(w.monthlyBudget)}.</Note>}
           {tried && errors.full && <Note kind="bad">{errors.full}</Note>}
           <div className="flex flex-wrap gap-3"><Button type="submit">Start the bet</Button><ButtonLink look="plain" href="/app/bets">Cancel</ButtonLink></div>
         </div>
-        <aside aria-labelledby="how">
-          <h2 id="how" className="type-head">The smallest honest version</h2>
+        <aside aria-labelledby="how" className="field-go p-6 sm:p-9 lg:sticky lg:top-24">
+          <h2 id="how" className="type-title">The smallest honest version</h2>
           <p className="mt-2 text-soft">{channelWhy(channel, w.model)}</p>
           <ol className="mt-4 list-decimal space-y-2 pl-5">{channel.setup.map((s) => <li key={s}>{s}</li>)}</ol>
           <p className="mt-4 text-soft">Give it at least {count(Math.round(channel.minDays / 7), "week", "weeks")}.</p>

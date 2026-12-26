@@ -22,21 +22,16 @@ export function Bets() {
       )}
       {running.length > 0 && (
         <section aria-labelledby="run">
-          <h2 id="run" className="type-head mb-3">Running</h2>
-          <div className="panel divide-y divide-line overflow-hidden">{running.map((b) => <BetRow key={b.id} bet={b} />)}</div>
+          <h2 id="run" className="type-title mb-5">Running</h2>
+          <div className="border-t-2 border-ink">{running.map((b) => <BetRow key={b.id} bet={b} />)}</div>
           {running.length > 3 && <p className="mt-3 text-soft">{count(running.length, "bet", "bets")} at once is a lot to watch. Most small budgets cannot feed more than two.</p>}
         </section>
       )}
       {ended.length > 0 && (
-        <section aria-labelledby="end" className="mt-10">
-          <h2 id="end" className="type-head mb-3">Ended</h2>
-          <div className="panel divide-y divide-line overflow-hidden">
-            {ended.map((b) => (
-              <div key={b.id}>
-                <BetRow bet={b} />
-                {b.lesson && <p className="measure -mt-1 px-5 pb-5 sm:px-7"><span className="font-[650]">Learned:</span> {b.lesson}</p>}
-              </div>
-            ))}
+        <section aria-labelledby="end" className="mt-16">
+          <h2 id="end" className="type-title mb-5">Ended</h2>
+          <div className="border-t-2 border-ink">
+            {ended.map((b) => <BetRow key={b.id} bet={b} />)}
           </div>
         </section>
       )}

@@ -1,41 +1,48 @@
 @import "tailwindcss";
 
+/*
+  Four colours and gold. Each big block of colour is a "field", and a field carries its own ink, lines and buttons,
+  so anything placed on it is readable without knowing where it is. Gold belongs to the grain and nothing else.
+*/
 :root {
   color-scheme: light dark;
-  --sky: light-dark(#dfe8ee, #0f1c31);
-  --panel: light-dark(#ffffff, #182841);
-  --inset: light-dark(#f1f5f8, #203351);
-  --line: light-dark(#c3d0db, #34496b);
-  --edge: light-dark(#6d7f95, #7f95b5);
-  --ink: light-dark(#14233b, #edf3f9);
-  --soft: light-dark(#46566f, #b3c2d6);
-  --blue: light-dark(#2347c5, #9db8ff);
-  --blue-deep: light-dark(#1a3799, #c0d1ff);
-  --on-blue: light-dark(#ffffff, #0f1c31);
-  --wheat: #f2b632;
-  --husk: light-dark(#8a5a05, #ffe0a0);
-  --good: light-dark(#24653f, #86d9a8);
-  --good-bg: light-dark(#dff0e4, #173b2c);
-  --bad: light-dark(#b5301f, #ffa396);
-  --bad-bg: light-dark(#fbe3df, #4a2026);
-  --warn: light-dark(#7a4d00, #ffd27a);
-  --warn-bg: light-dark(#fdf0cf, #423413);
+  --green: #00694a; --vermilion: #ff5230; --pink: #f9a9cf; --aubergine: #320823; --night: #1f0315;
+  --page: light-dark(#fff5f9, #1f0315);
+  --panel: light-dark(#ffffff, #320a24);
+  --inset: light-dark(#fbe6ef, #471636);
+  --line: light-dark(rgb(50 8 35 / 0.17), rgb(255 214 231 / 0.2));
+  --edge: light-dark(#8b6479, #b58ba3);
+  --ink: light-dark(#320823, #ffe6f1);
+  --soft: light-dark(#6d4760, #dcb3c9);
+  --title: light-dark(#320823, #ffb8d8);
+  --act: light-dark(#00694a, #f9a9cf);
+  --act-deep: light-dark(#004f38, #ffc9e1);
+  --on-act: light-dark(#fff0f7, #320823);
+  --good: light-dark(#00694a, #7fd6b0);
+  --good-bg: light-dark(#d6eee3, #0a3f30);
+  --bad: light-dark(#b92a0b, #ff9a83);
+  --bad-bg: light-dark(#ffe3dc, #5a1626);
+  --warn: light-dark(#5c1f46, #ffd0e3);
+  --warn-bg: light-dark(#fbd3e5, #5a1d45);
+  --wheat: #eca53a;
+  --husk: light-dark(#8a5a12, #f7cf7c);
 }
 
 @theme inline {
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
-  --color-sky: var(--sky);
+  --color-page: var(--page);
   --color-panel: var(--panel);
   --color-inset: var(--inset);
   --color-line: var(--line);
   --color-edge: var(--edge);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
-  --color-blue: var(--blue);
-  --color-blue-deep: var(--blue-deep);
-  --color-on-blue: var(--on-blue);
+  --color-title: var(--title);
+  --color-act: var(--act);
+  --color-act-deep: var(--act-deep);
+  --color-on-act: var(--on-act);
   --color-wheat: var(--wheat);
   --color-husk: var(--husk);
   --color-good: var(--good);
@@ -44,21 +51,70 @@
   --color-bad-bg: var(--bad-bg);
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
-  --font-sans: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
-  --radius-ctl: 6px;
-  --radius-panel: 12px;
+  --font-sans: var(--font-mona), var(--font-mona-ext), "Helvetica Neue", Arial, sans-serif;
+  --radius-ctl: 0.625rem;
+  --radius-panel: 0px;
   --breakpoint-xs: 26rem;
+  /* A weighted settle, taken from a damped spring. */
+  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  /* Falls, hits, bounces twice, lies still. */
+  --ease-drop: linear(0, 0.004, 0.016, 0.035, 0.063, 0.098, 0.141 13.6%, 0.25, 0.391, 0.563, 0.765, 1, 0.94 40.9%, 0.918, 0.91, 0.918, 0.94, 1 63.6%, 0.984, 0.978 72.7%, 0.984, 1 81.8%, 0.994, 1);
+}
+
+@layer components {
+  .field-go, .field-stop, .field-wait, .field-dusk { background: var(--ground); color: var(--ink); }
+  .field-go {
+    color-scheme: dark; --ground: #00694a; --page: var(--ground); --panel: #005a3f; --inset: #005a3f; --line: rgb(255 227 240 / 0.28); --edge: #a9d3c2;
+    --ink: #ffeaf4; --soft: #ffdcea; --title: #ffb8d8; --act: #ffb8d8; --act-deep: #ffd3e6; --on-act: #320823; --good: #ffeaf4; --bad: #ffd9cf; --bad-bg: #00482f; --warn: #ffeaf4; --warn-bg: #005a3f; --husk: #ffe0a3;
+  }
+  .field-stop {
+    color-scheme: light; --ground: #ff5230; --page: var(--ground); --panel: #ff6d4f; --inset: #ff6d4f; --line: rgb(50 8 35 / 0.32); --edge: #320823;
+    --ink: #2c0520; --soft: #3d0a26; --title: #2c0520; --act: #2c0520; --act-deep: #4a1036; --on-act: #ffd9e8; --good: #2c0520; --bad: #2c0520; --bad-bg: #ff866c; --warn: #2c0520; --warn-bg: #ff866c; --husk: #320823;
+  }
+  .field-wait {
+    color-scheme: light; --ground: #f9a9cf; --page: var(--ground); --panel: #fbc0db; --inset: #fbc0db; --line: rgb(50 8 35 / 0.24); --edge: #6d2f55;
+    --ink: #320823; --soft: #511a3d; --title: #320823; --act: #320823; --act-deep: #54163d; --on-act: #ffd9e8; --good: #004c35; --bad: #7a1503; --bad-bg: #fcd0e3; --warn: #320823; --warn-bg: #fcd0e3; --husk: #320823;
+  }
+  .field-dusk {
+    color-scheme: dark; --ground: #320823; --page: var(--ground); --panel: #471636; --inset: #471636; --line: rgb(255 214 231 / 0.22); --edge: #b58ba3;
+    --ink: #ffe6f1; --soft: #e5c0d3; --title: #f9a9cf; --act: #f9a9cf; --act-deep: #ffc9e1; --on-act: #320823; --good: #8fe0bb; --bad: #ff9a83; --bad-bg: #5a1626; --warn: #ffd0e3; --warn-bg: #5a1d45; --husk: #f7cf7c;
+  }
+
+  /* The opening film: one stage that stays put while the page scrolls past behind it. */
+  .film { height: 620vh; }
+  .film-stage { height: calc(100dvh - 4rem); min-height: 30rem; }
+  .film-title { font-size: min(clamp(3.4rem, 1.2rem + 9.4vw, 12rem), 15.2vh); max-width: 7.6em; will-change: transform; }
+  @media (width < 47.5rem) { .film { height: 520vh; } .film-title { font-size: min(16.4vw, 10.4vh); } }
+  @media (prefers-reduced-motion: reduce) { .film { height: auto; } .film-stage { position: relative; top: 0; } .film-only { display: none; } }
+
+  /* White paper lying on a field, for showing how something will look elsewhere. */
+  .paper { color-scheme: light; background: #fff; color: #22141d; --ink: #22141d; --soft: #65525e; --panel: #fff; --inset: #f1e9ed; --line: #ded2d8; --act: #1a4fb4; --on-act: #fff; }
+
+  /* A section with its name in the margin and its content beside it. */
+  .ledger { border-top: 2px solid var(--ink); padding-block: 1.75rem 3rem; }
+  @media (width >= 64rem) {
+    .ledger { display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); column-gap: 4rem; padding-block: 2.25rem 4.5rem; }
+    .ledger > * { grid-column: 2; }
+    .ledger > h2 { grid-column: 1; grid-row: 1 / span 12; }
+    .ledger > h2 + * { margin-top: 0; }
+  }
+
+  /* Every page is a stack of rows. A row keeps to the middle column unless it is a field, which runs edge to edge. */
+  .rows, .full { display: grid; grid-template-columns: [full-start] minmax(1.25rem, 1fr) [content-start] minmax(0, 84rem) [content-end] minmax(1.25rem, 1fr) [full-end]; }
+  .rows > *, .full > * { grid-column: content; min-width: 0; }
+  .rows > .full, .full > .full { grid-column: full; }
+  @media (width >= 64rem) { .rows, .full { grid-template-columns: [full-start] minmax(2.5rem, 1fr) [content-start] minmax(0, 84rem) [content-end] minmax(2.5rem, 1fr) [full-end]; } }
 }
 
 @layer base {
-  html { background: var(--sky); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+  html { background: var(--page); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
   /* Phones have a fixed bar along the bottom of the app. Keep whatever has the focus above it. */
   @media (width < 64rem) { html:has(nav.fixed) { scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); } }
-  body { color: var(--ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; }
+  body { color: var(--ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; }
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }
-  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
-  ::selection { background: var(--wheat); color: #14233b; }
+  :focus-visible { outline: 3px solid var(--act); outline-offset: 3px; border-radius: 4px; }
+  ::selection { background: #eca53a; color: #320823; }
   button, summary, label, select { cursor: pointer; }
   button:disabled, input:disabled { cursor: not-allowed; }
   input[type="number"]::-webkit-inner-spin-button { appearance: none; }
@@ -67,63 +123,73 @@
   summary::-webkit-details-marker { display: none; }
 }
 
-/* One family. Width does the work a second typeface would. */
+/* One family. Narrow and black for the line you should not miss, plain for everything else. */
 @utility type-hero {
-  font-stretch: 118%; font-weight: 800; line-height: 0.98; letter-spacing: -0.028em;
-  font-size: clamp(2.35rem, 1.1rem + 5.2vw, 5.25rem);
+  color: var(--title); font-stretch: 75%; font-weight: 900; line-height: 0.84; letter-spacing: -0.025em;
+  font-size: clamp(3.5rem, 1.2rem + 9.4vw, 11.5rem);
+}
+@utility type-poster {
+  color: var(--title); font-stretch: 75%; font-weight: 900; line-height: 0.88; letter-spacing: -0.022em;
+  font-size: clamp(2.9rem, 1.4rem + 6vw, 7.25rem); overflow-wrap: break-word;
 }
 @utility type-title {
-  font-stretch: 115%; font-weight: 780; line-height: 1.06; letter-spacing: -0.02em;
-  font-size: clamp(1.7rem, 1.25rem + 1.7vw, 2.6rem);
+  color: var(--title); font-stretch: 75%; font-weight: 880; line-height: 0.94; letter-spacing: -0.015em;
+  font-size: clamp(2.2rem, 1.5rem + 2.6vw, 4rem); overflow-wrap: break-word;
 }
 @utility type-head {
-  font-stretch: 110%; font-weight: 730; line-height: 1.2; letter-spacing: -0.012em; font-size: 1.3rem;
+  font-stretch: 80%; font-weight: 800; line-height: 1.06; letter-spacing: -0.008em; font-size: 1.7rem;
 }
-@utility type-sub { font-weight: 680; line-height: 1.35; font-size: 1.0625rem; }
+@utility type-sub { font-weight: 700; line-height: 1.3; font-size: 1.0625rem; letter-spacing: -0.004em; }
 @utility type-figure {
-  overflow-wrap: anywhere;
-  font-stretch: 105%; font-weight: 720; line-height: 1.05; letter-spacing: -0.02em; font-size: 1.75rem;
+  overflow-wrap: anywhere; color: var(--title);
+  font-stretch: 75%; font-weight: 880; line-height: 0.95; letter-spacing: -0.015em; font-size: 2.6rem;
 }
-@utility type-small { font-size: 0.9rem; line-height: 1.5; }
+@utility type-small { font-size: 0.9rem; line-height: 1.45; }
 
-@utility wrap { width: min(100% - 2.5rem, 76rem); margin-inline: auto; }
+@utility wrap { width: min(100% - 2.5rem, 84rem); margin-inline: auto; }
 @utility measure { max-width: 62ch; }
-@utility link { color: var(--blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
-  &:hover { text-decoration-thickness: 2px; } }
+@utility link { color: var(--act); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+  &:hover { text-decoration-thickness: 2.5px; } }
 
 @utility field {
-  width: 100%; min-height: 2.75rem; padding: 0.55rem 0.75rem; border-radius: var(--radius-ctl);
-  border: 1px solid var(--edge); background: var(--panel); color: var(--ink); font-size: 1rem;
+  width: 100%; min-height: 2.9rem; padding: 0.6rem 0.85rem; border-radius: var(--radius-ctl);
+  border: 1.5px solid var(--edge); background: var(--panel); color: var(--ink); font-size: 1rem;
+  transition: border-color 150ms, box-shadow 150ms;
+  &:hover { border-color: var(--ink); }
   &::placeholder { color: var(--soft); opacity: 0.85; }
-  &:focus-visible { outline: 3px solid var(--blue); outline-offset: 0; border-color: var(--blue); }
+  &:focus-visible { outline: 3px solid var(--act); outline-offset: 0; border-color: var(--act); }
   &[aria-invalid="true"] { border-color: var(--bad); }
 }
 @utility panel { background: var(--panel); border-radius: var(--radius-panel); }
 
-/* Grains slide to their new place when the numbers change. */
-.grain { transition: transform 620ms cubic-bezier(0.22, 0.9, 0.3, 1); }
-.grain-kernel { fill: var(--wheat); stroke: var(--husk); }
-.grain-crease { stroke: var(--husk); }
-.grain-chaff { fill: transparent; stroke: var(--edge); }
-@keyframes pour { from { translate: 0 var(--fall); opacity: 0; } 30% { opacity: 1; } }
-.grain-pour { animation: pour 900ms cubic-bezier(0.3, 0.1, 0.25, 1) backwards; }
+/* The grain. Rendered once from a model in tools/grain, then used as a picture. See CREDITS.md. */
+.grain {
+  position: absolute; left: 0; top: 0; background-image: url("/grain/rest.webp"); background-size: 600% 400%; pointer-events: none;
+  transition: transform 900ms var(--ease-spring); will-change: transform; print-color-adjust: exact; -webkit-print-color-adjust: exact;
+}
+.grain-s { background-image: url("/grain/rest-s.webp"); will-change: auto; }
+.grain > i { display: block; }
+@keyframes pour { from { translate: var(--from-x) var(--fall); } }
+@keyframes turn { from { rotate: var(--spin); opacity: 0; } 30% { opacity: 1; } }
+.grain-pour { animation: pour var(--time) var(--ease-drop) var(--wait) backwards, turn calc(var(--time) * 0.42) ease-out var(--wait) backwards; }
+.held .grain-pour { animation-play-state: paused; opacity: 0; }
+.grain-mark { display: inline-block; flex: none; width: 1.95rem; height: 1.3rem; margin: -0.2rem -0.4rem -0.1rem 0; background: url("/grain/rest-s.webp") 0 0 / 600% 400%; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 
-dialog::backdrop { background: rgb(10 20 38 / 0.55); }
-@keyframes rise { from { translate: 0 10px; opacity: 0; } }
-dialog[open], .toast { animation: rise 180ms ease-out; }
+dialog::backdrop { background: rgb(31 3 21 / 0.62); }
+@keyframes rise { from { translate: 0 14px; opacity: 0; } }
+dialog[open], .toast { animation: rise 260ms cubic-bezier(0.2, 0.9, 0.25, 1); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important; }
 }
-@media (forced-colors: active) {
-  .grain-kernel { fill: CanvasText; stroke: CanvasText; }
-  .grain-chaff { stroke: CanvasText; }
-}
+@media (forced-colors: active) { .grain, .grain-mark { forced-color-adjust: none; } }
 @page { size: auto; margin: 16mm; }
 @media print {
-  html { font-size: 13.5px; }
+  html { font-size: 13px; }
   li { break-inside: avoid; }
-  :root { color-scheme: light; --sky: #fff; }
+  :root { color-scheme: light; --page: #fff; }
   .no-print { display: none !important; }
+  .held .grain-pour { animation: none; opacity: 1; }
+  .field-go, .field-stop, .field-wait, .field-dusk { background: none; color-scheme: light; --page: #fff; --panel: #fff; --inset: #fbe6ef; --ink: #320823; --title: #320823; --soft: #6d4760; --line: rgb(50 8 35 / 0.17); --edge: #8b6479; }
   .panel { border: 1px solid var(--line); break-inside: avoid; }
 }

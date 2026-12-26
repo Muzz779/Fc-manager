@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { Grains, GrainTable } from "@/components/grains";
 import { ButtonLink } from "@/components/ui";
+import { cx } from "@/lib/cx";
 import { channelsFor, type ChannelId } from "@/lib/engine/channels";
 import { forecast, type Business } from "@/lib/engine/forecast";
 import { money } from "@/lib/format";
@@ -21,7 +22,7 @@ const PRESETS: Preset[] = [
 const BUDGETS = [200, 300, 500, 600, 900, 1200, 1500, 2500, 4000, 7000];
 
 const pick =
-  "max-w-full [field-sizing:content] cursor-pointer appearance-none truncate rounded-ctl border-b-2 border-blue bg-inset px-2 py-0.5 font-[720] text-blue hover:bg-sky";
+  "max-w-full [field-sizing:content] cursor-pointer appearance-none truncate rounded-[0.3em] bg-act px-[0.35em] pb-[0.06em] font-[850] text-on-act transition-colors hover:bg-act-deep";
 
 export function Demo() {
   const [id, setId] = useState("plumber");
@@ -42,8 +43,8 @@ export function Demo() {
   const m = (v: number) => money(v, "USD");
 
   return (
-    <div className="panel px-5 py-6 sm:px-9 sm:py-9">
-      <p className="max-w-[64ch] text-[1.2rem] leading-[1.9] sm:text-[1.45rem]">
+    <section aria-label="Try it" className={cx("full overflow-clip pb-14 pt-16 transition-colors duration-700 sm:pb-24 sm:pt-28", wins >= 25 ? "field-go border-t-2 border-line" : "field-stop")}>
+      <p className="max-w-[26em] text-[clamp(1.75rem,1.1rem+2.5vw,3.6rem)] font-[850] leading-[1.22] tracking-[-0.015em] text-title [font-stretch:76%]">
         I run{" "}
         <select aria-label="Your business" className={pick} value={id} onChange={(e) => {
           const p = PRESETS.find((x) => x.id === e.target.value)!;
@@ -66,27 +67,25 @@ export function Demo() {
         ?
       </p>
 
-      <div className="mt-7 grid gap-x-12 gap-y-7 lg:grid-cols-[1fr_17rem]">
+      <div className="mt-12 grid items-end gap-x-14 gap-y-10 lg:grid-cols-[1fr_20rem]">
         <Grains
-          pour values={f.grains} mark={0} good="above" floor={-budget} format={m} markLabel="Break even"
+          pour values={f.grains} mark={0} good="above" floor={-budget} format={m} height={380} markLabel="Break even"
           goodLabel="futures make money" badLabel="lose money"
           summary={`Fifty equally likely results of spending ${m(budget)}. ${wins} make money and ${50 - wins} lose money. The middle result is ${m(middle)}.`}
         />
-        <div aria-live="polite" className="self-end lg:pb-9">
-          <p className="type-head">
-            {wins === 0 ? "None of 50 futures make money." : `${wins} of 50 futures make money.`}
-          </p>
-          <p className="mt-2 text-soft">
+        <div aria-live="polite" className="lg:pb-20">
+          <p className="type-title">{wins === 0 ? "None of 50 futures make money." : `${wins} of 50 futures make money.`}</p>
+          <p className="mt-4 text-[1.1rem]">
             {middle < 0 ? `The middle one loses ${m(-middle)}.` : `The middle one makes ${m(middle)}.`}{" "}
             {f.customers.low === 0
               ? "At the unlucky end you get no customers at all."
               : `At the unlucky end you get ${Math.round(f.customers.low)} customer${Math.round(f.customers.low) === 1 ? "" : "s"}.`}
           </p>
-          <p className="type-small mt-3 text-soft">Uses US ad prices. Your own numbers narrow it down.</p>
-          <ButtonLink href="/app/setup" className="mt-5">Use my own numbers</ButtonLink>
+          <p className="type-small mt-3">Uses US ad prices. Your own numbers narrow it down.</p>
+          <ButtonLink href="/app/setup" className="mt-6">Use my own numbers</ButtonLink>
         </div>
       </div>
       <GrainTable values={f.grains} format={m} what="Money made or lost in fifty equally likely results" />
-    </div>
+    </section>
   );
 }

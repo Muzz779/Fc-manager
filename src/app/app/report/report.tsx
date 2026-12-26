@@ -51,12 +51,12 @@ export function Report() {
         <Empty title="No results in this period" action={<ButtonLink href="/app/bets">Go to bets</ButtonLink>}>Log results on a bet and the report writes itself.</Empty>
       ) : (
         <>
-          <p className="type-head measure !font-[620]">{headline}</p>
-          <section aria-labelledby="r-bets" className="mt-10">
-            <h2 id="r-bets" className="type-head">What we tried</h2>
+          <p className="type-title max-w-[30ch]">{headline}</p>
+          <section aria-labelledby="r-bets" className="mt-16">
+            <h2 id="r-bets" className="type-title">What we tried</h2>
             <div className="relative mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Bets in this report">
-              <table className="w-full tabular-nums [&_td]:pl-4 [&_thead_th:not(:first-child)]:pl-4">
-                <thead><tr className="type-small border-b border-edge text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Bet</th><th scope="col" className="font-[600]">Cost</th><th scope="col" className="font-[600]">{many.charAt(0).toUpperCase() + many.slice(1)}</th><th scope="col" className="font-[600]">Each</th><th scope="col" className="hidden font-[600] sm:table-cell">Limit</th><th scope="col" className="hidden text-left font-[600] sm:table-cell">Verdict</th></tr></thead>
+              <table className="w-full [&_td]:pl-4 [&_thead_th:not(:first-child)]:pl-4">
+                <thead><tr className="type-small border-b-2 border-ink text-right"><th scope="col" className="py-2 text-left font-[600]">Bet</th><th scope="col" className="font-[600]">Cost</th><th scope="col" className="font-[600]">{many.charAt(0).toUpperCase() + many.slice(1)}</th><th scope="col" className="font-[600]">Each</th><th scope="col" className="hidden font-[600] sm:table-cell">Limit</th><th scope="col" className="hidden text-left font-[600] sm:table-cell">Verdict</th></tr></thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.bet.id} className="border-b border-line text-right">
@@ -70,12 +70,12 @@ export function Report() {
             </div>
             {sum.hours > 0 && <p className="type-small mt-2 text-soft">{w.hourlyValue > 0 ? `Cost is ${m(sum.spend)} spent plus ${count(sum.hours, "hour", "hours")} at ${m(w.hourlyValue)}.` : `Not counted: ${count(sum.hours, "hour", "hours")} of your own time.`}</p>}
           </section>
-          <div className="mt-10 grid gap-x-12 gap-y-9 md:grid-cols-2">
+          <div className="mt-16 grid gap-x-12 gap-y-9 md:grid-cols-2">
             {lessons.length > 0 && (
-              <section aria-labelledby="r-learned"><h2 id="r-learned" className="type-head">What we learned</h2>
-                <ul className="mt-3 space-y-3">{lessons.map((r) => <li key={r.bet.id} className="border-l-4 border-wheat pl-4">{r.bet.lesson}</li>)}</ul></section>
+              <section aria-labelledby="r-learned"><h2 id="r-learned" className="type-title">What we learned</h2>
+                <ul className="mt-3 space-y-3">{lessons.map((r) => <li key={r.bet.id} className="border-t border-line pt-3">{r.bet.lesson}</li>)}</ul></section>
             )}
-            <section aria-labelledby="r-next"><h2 id="r-next" className="type-head">What happens next</h2>
+            <section aria-labelledby="r-next"><h2 id="r-next" className="type-title">What happens next</h2>
               <ol className="mt-3 list-decimal space-y-2.5 pl-5">{next.map((s) => <li key={s.id}><strong>{s.title}.</strong> <span className="text-soft">{s.why}</span></li>)}</ol></section>
           </div>
           <p className="type-small mt-12 text-soft print:mt-6">“Scale it” and “Stop” mean at least 90% sure, judged against a limit set before the money was spent, or a lower one if the owner has since corrected their numbers. Made with Thresh.</p>

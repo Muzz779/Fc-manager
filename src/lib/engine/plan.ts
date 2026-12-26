@@ -2,6 +2,7 @@ import { effortFor, channelsFor, type ChannelDef, type ChannelId } from "./chann
 import { economics, forecast, goodGrains, levers, likelyCost, midValues, resolveStages, type Business, type Forecast, type Learned } from "./forecast";
 import { tidy } from "../format";
 import type { ModelId } from "./models";
+import { MIN_CONVERSIONS_TO_SCALE, STOP_FLOOR } from "./verdict";
 
 /** Actions a first test should be able to buy. Cheap actions need more of them. */
 export const TEST_EVENTS: Record<ModelId, number> = {
@@ -89,9 +90,11 @@ export function buildPlan(
       const known = learned[channel.id];
       const budget = tidy(testBudget(b, channel, known));
       const f = forecast(b, channel.id, budget, known)!;
+      // A few dollars with nothing to show says little, so our guess is still a guess.
+      const proven = !!known && (known.conversions >= MIN_CONVERSIONS_TO_SCALE || known.cost >= STOP_FLOOR * targetCost(b, channel));
       return {
         channel, targetCost: targetCost(b, channel), testBudget: budget, forecast: f, stopped: stopped.has(channel.id),
-        guessed: !f.learned && Object.values(channel.prior?.(b.model, b.variant) ?? {}).some((p) => p.source === "estimate" || p.borrowed),
+        guessed: !proven && Object.values(channel.prior?.(b.model, b.variant) ?? {}).some((p) => p.source === "estimate" || p.borrowed),
       };
     })
     .sort((x, y) => score(y) - score(x));

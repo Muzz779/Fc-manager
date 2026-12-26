@@ -54,6 +54,8 @@ export interface Verdict {
   moreSpend: number | null;
   /** Why there is no answer yet. "time" means poor results from work that needs longer to show. */
   holdUp: "conversions" | "days" | "time" | null;
+  /** The cap ran out on a good streak too short to trust. Worth running again with more, not a no. */
+  promising: boolean;
   /** It works, but on less than a week of results. Run it longer before putting more in. */
   short: boolean;
 }
@@ -100,6 +102,7 @@ export function judge(input: VerdictInput): Verdict {
       kind !== "keep" ? null
         : probGood >= SURE ? (conversions < MIN_CONVERSIONS_TO_SCALE ? "conversions" : "days")
           : input.early && (probGood <= 1 - SURE || cost >= input.cap) ? "time" : null,
+    promising: kind === "unclear" && probGood >= SURE,
     short: kind === "scale" && input.daysRunning < MIN_DAYS_TO_SCALE,
   };
 }

@@ -17,11 +17,11 @@ export function Preview({ format, fields, name, site }: { format: FormatDef; fie
   const kind = format.preview;
   return (
     <div>
-      <div className="rounded-panel bg-panel p-5">
+      <div className="paper p-5">
         {kind === "search" && (
           <div>
             <p className="type-small"><strong>Ad</strong> <span className="text-soft">{host}{(fields.path ?? []).filter((t) => t.trim()).slice(0, 2).map((p) => `/${slug(p) || p}`).join("")}</span></p>
-            <p className="mt-1 text-[1.2rem] leading-snug text-blue">
+            <p className="mt-1 text-[1.2rem] leading-snug text-act">
               {f("headline") ? [...new Set([f("headline"), f("headline", 1), f("headline", 2)])].join(" | ") : <Blank>Your headlines</Blank>}
             </p>
             <p className="mt-1 text-soft">{f("description") ? [...new Set([f("description"), f("description", 1)])].join(" ") : <Blank>Your descriptions</Blank>}</p>
@@ -36,21 +36,21 @@ export function Preview({ format, fields, name, site }: { format: FormatDef; fie
           </div>
         )}
         {kind === "video" && (
-          <div className="mx-auto flex aspect-[9/16] max-h-[27rem] flex-col justify-between rounded-[18px] bg-[#14233b] p-5 text-[#edf3f9]">
+          <div className="mx-auto flex aspect-[9/16] max-h-[27rem] flex-col justify-between field-dusk rounded-[18px] p-5">
             <p className="mt-8 text-center text-[1.35rem] font-[780] leading-tight">{f("hook") || "Your first line"}</p>
             <div><p className="font-[680]">{name}</p><p className="type-small">{f("caption") || "Your caption"}</p></div>
           </div>
         )}
         {kind === "steam" && (
           <div>
-            <div className="grid aspect-[460/215] place-items-center rounded-ctl bg-[#14233b] p-4 text-center text-[1.4rem] font-[800] text-[#edf3f9] [font-stretch:118%]">{name}</div>
+            <div className="grid aspect-[460/215] place-items-center field-dusk p-4 text-center text-[1.9rem] font-[900] leading-none [font-stretch:75%]">{name}</div>
             <p className="mt-3">{f("short") || <Blank>Your short description</Blank>}</p>
             <p className="mt-3 flex flex-wrap gap-1.5">{f("tags").split(",").map((t) => t.trim()).filter(Boolean).slice(0, 8).map((t) => <span key={t} className="type-small rounded-[4px] bg-inset px-2 py-0.5">{t}</span>)}</p>
           </div>
         )}
         {kind === "store" && (
           <div className="flex gap-4">
-            <div aria-hidden className="grid size-16 shrink-0 place-items-center rounded-[14px] bg-blue text-[1.5rem] font-[800] text-on-blue">{name.charAt(0).toUpperCase()}</div>
+            <div aria-hidden className="grid size-16 shrink-0 place-items-center rounded-[14px] bg-act text-[1.5rem] font-[800] text-on-act">{name.charAt(0).toUpperCase()}</div>
             <div className="min-w-0"><p className="type-sub">{f("title") || <Blank>App name</Blank>}</p><p className="text-soft">{f("subtitle") || f("short") || "Subtitle"}</p><p className="mt-3">{f("promo") || cut(f("full"), 220)}</p></div>
           </div>
         )}

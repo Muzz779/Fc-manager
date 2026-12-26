@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHead } from "@/components/ui";
 import Link from "next/link";
 import { CALIBRATION, SMALL_CAP, SPLIT_FALSE_WINNER } from "@/lib/engine/calibration";
 import { COLDNESS } from "@/lib/engine/forecast";
@@ -22,18 +23,17 @@ const COLD_ROWS = [
 
 export default function Page() {
   return (
-    <div className="wrap pt-8 sm:pt-14">
-      <h1 className="type-title max-w-[20ch]">How it decides, and how often it is wrong</h1>
-      <p className="measure mt-4 text-[1.0625rem] text-soft">A tool that tells you where to put your money should show its working. This page is generated from the same code the app runs on.</p>
+    <>
+      <PageHead title={<>How it decides, and how often it is wrong</>} field="wait">A tool that tells you where to put your money should show its working. This page is generated from the same code the app runs on.</PageHead>
 
       <section aria-labelledby="wrong" className="mt-12">
         <h2 id="wrong" className="type-title">How often it is wrong</h2>
         <p className="measure mt-3 text-soft">We simulated 5,000 campaigns for each row, where we knew the true cost and the rule did not. It checked the results every day for 28 days, with a budget of ten times the limit.</p>
-        <div className="panel mt-6 p-5 sm:p-8">
+        <div className="mt-8">
           <div className="mb-4 flex flex-wrap gap-x-6 gap-y-1 font-[600]">
-            <span className="flex items-center gap-2"><i aria-hidden className="size-4 rounded-[3px] bg-wheat" />Said scale</span>
-            <span className="flex items-center gap-2"><i aria-hidden className="size-4 rounded-[3px] bg-line" />No clear answer</span>
-            <span className="flex items-center gap-2"><i aria-hidden className="size-4 rounded-[3px] bg-ink" />Said stop</span>
+            <span className="flex items-center gap-2"><i aria-hidden className="size-5 field-go" />Said scale</span>
+            <span className="flex items-center gap-2"><i aria-hidden className="size-5 field-wait" />No clear answer</span>
+            <span className="flex items-center gap-2"><i aria-hidden className="size-5 field-stop" />Said stop</span>
           </div>
           <ul className="space-y-5">
             {CALIBRATION.map((r) => {
@@ -41,8 +41,8 @@ export default function Page() {
               return (
                 <li key={r.truth}>
                   <p className="mb-1.5 flex flex-wrap justify-between gap-x-4"><strong>{truth(r.truth)}</strong><span className="text-soft">Scale {r.scale}%, unclear {open}%, stop {r.stop}%</span></p>
-                  <div aria-hidden className="flex h-6 gap-0.5">
-                    <span className="rounded-l-[4px] bg-wheat" style={{ width: `${r.scale}%` }} /><span className="bg-line" style={{ width: `${open}%` }} /><span className="rounded-r-[4px] bg-ink" style={{ width: `${r.stop}%` }} />
+                  <div aria-hidden className="flex h-12">
+                    <span className="field-go" style={{ width: `${r.scale}%` }} /><span className="field-wait" style={{ width: `${open}%` }} /><span className="field-stop" style={{ width: `${r.stop}%` }} />
                   </div>
                 </li>
               );
@@ -57,7 +57,7 @@ export default function Page() {
         </div>
       </section>
 
-      <section aria-labelledby="verdict" className="mt-16">
+      <section aria-labelledby="verdict" className="mt-20">
         <h2 id="verdict" className="type-title">The verdict on a bet</h2>
         <p className="measure mt-3 text-soft">You set the most one customer action may cost before you start. The rule then asks what the true cost probably is, given what you spent and what came back.</p>
         <dl className="mt-6 grid gap-x-12 gap-y-6 md:grid-cols-2">
@@ -68,11 +68,11 @@ export default function Page() {
             ["Unclear", "The cap is used up without a sure answer. We do not round it up to a win."],
           ].map(([t, d]) => <div key={t} className="border-t-2 border-ink pt-3"><dt className="type-head">{t}</dt><dd className="mt-1">{d}</dd></div>)}
         </dl>
-        <p className="measure mt-6">Nobody can raise the limit once a bet is running. If you correct your numbers and a customer turns out to be worth less, the limit comes down, and the bet says so.</p>
+        <p className="measure mt-6">Nobody can raise the limit once a bet is running. If you correct your numbers and a customer turns out to be worth less, by a fifth or more, the limit comes down, and the bet says so. Smaller corrections leave it alone.</p>
         <p className="measure mt-3">Verdicts use only your own results. Industry figures shape forecasts, but they are never allowed to end your bet.</p>
       </section>
 
-      <section aria-labelledby="forecast" className="mt-16">
+      <section aria-labelledby="forecast" className="mt-20">
         <h2 id="forecast" className="type-title">The 50 grains</h2>
         <div className="measure mt-3 space-y-3">
           <p>Each number in your business gets a low, middle and high value. If you measured it, the range is narrow. If you guessed, it is wide. If you skipped it, we use a <Link href="/benchmarks" className="link">published figure</Link> with a wide range.</p>
@@ -81,7 +81,7 @@ export default function Page() {
         </div>
       </section>
 
-      <section aria-labelledby="compare" className="mt-16">
+      <section aria-labelledby="compare" className="mt-20">
         <h2 id="compare" className="type-title">Comparing two versions</h2>
         <div className="measure mt-3 space-y-3">
           <p>We work out how many people need to see each version before a gap of a quarter would show. Once you have that many, it takes {pct(SPLIT_SURE)} certainty to name a winner. Before that it takes {(SPLIT_SURE_EARLY * 100).toFixed(1)}%, so only a very obvious gap counts early.</p>
@@ -89,14 +89,14 @@ export default function Page() {
         </div>
       </section>
 
-      <section aria-labelledby="judgement" className="mt-16">
+      <section aria-labelledby="judgement" className="mt-20">
         <h2 id="judgement" className="type-title">Where we used our own judgement</h2>
         <p className="measure mt-3 text-soft">Some things have no public figure we trust. These are ours, and you should know which they are.</p>
         <h3 className="type-head mt-7">People from ads buy less often than your usual visitors</h3>
         <p className="measure mt-1">So your own rates are multiplied by these before an ad forecast. Your real results replace them.</p>
         <div className="relative mt-3 max-w-2xl overflow-x-auto" tabIndex={0} role="region" aria-label="Multipliers">
-          <table className="w-full whitespace-nowrap tabular-nums [&_td]:pl-3 [&_th:not(:first-child)]:pl-3">
-            <thead><tr className="type-small border-b border-edge text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Who, and which step</th><th scope="col" className="font-[600]">Low</th><th scope="col" className="font-[600]">Middle</th><th scope="col" className="font-[600]">High</th></tr></thead>
+          <table className="w-full whitespace-nowrap [&_td]:pl-3 [&_th:not(:first-child)]:pl-3">
+            <thead><tr className="type-small border-b-2 border-ink text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Who, and which step</th><th scope="col" className="font-[600]">Low</th><th scope="col" className="font-[600]">Middle</th><th scope="col" className="font-[600]">High</th></tr></thead>
             <tbody>{COLD_ROWS.map(([label, v]) => <tr key={label} className="border-b border-line text-right"><th scope="row" className="whitespace-normal py-2.5 text-left font-[500]">{label}</th>{v.map((n, i) => <td key={i}>× {n}</td>)}</tr>)}</tbody>
           </table>
         </div>
@@ -111,7 +111,7 @@ export default function Page() {
         </ul>
       </section>
 
-      <section aria-labelledby="cannot" className="mt-16">
+      <section aria-labelledby="cannot" className="mt-20">
         <h2 id="cannot" className="type-title">What it cannot see</h2>
         <ul className="measure mt-4 list-disc space-y-2 pl-5">
           <li>Sales your tracking missed, such as someone who saw the ad and phoned a week later.</li>
@@ -120,6 +120,6 @@ export default function Page() {
           <li>Any market where clicks cost very different amounts from the US, where most benchmarks come from.</li>
         </ul>
       </section>
-    </div>
+    </>
   );
 }

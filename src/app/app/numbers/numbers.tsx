@@ -22,12 +22,12 @@ export function Numbers() {
           <Button small onClick={() => patch({ numbers: { ...w.numbers, convert: { value: Number(seen.rate.toFixed(4)), sure: true, ads: seen.ads } } })}>Use {percent(seen.rate)}</Button>
         </Note>
       )}
-      <section className="panel p-5 sm:p-8" aria-labelledby="biz">
-        <h2 id="biz" className="type-head mb-5">How a customer turns into money</h2>
+      <section className="ledger" aria-labelledby="biz">
+        <h2 id="biz" className="type-title mb-5">How a customer turns into money</h2>
         <NumbersEditor key={w.id} w={w} onChange={(numbers) => patch({ numbers })} />
       </section>
-      <section className="panel mt-6 p-5 sm:p-8" aria-labelledby="means">
-        <h2 id="means" className="type-head mb-5">What you can put in</h2>
+      <section className="ledger" aria-labelledby="means">
+        <h2 id="means" className="type-title mb-5">What you can put in</h2>
         <MeansFields key={w.id} w={w} onChange={patch} />
         {w.variant !== undefined || w.model === "leads" || w.model === "store" ? <div className="mt-6 max-w-md"><VariantField w={w} onChange={patch} /></div> : null}
       </section>

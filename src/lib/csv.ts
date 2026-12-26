@@ -97,10 +97,10 @@ export function parseDate(raw: string, dayFirst: boolean): string | null {
 const STARTS = /^(reporting starts|berichtsbeginn|inicio del informe|debut des rapports|inicio dos relatorios)$/i;
 /** Accents are stripped before matching, so "Coût" reads as "cout". */
 const HEADERS = {
-  date: [/^(day|date|tag|datum|fecha|jour|dia)$/i, STARTS, /^date\b/i, /\bday\b/i],
+  date: [/^(day|date|tag|datum|fecha|jour|dia)$/i, STARTS, /^start date\b/i, /^date\b/i, /\bday\b/i],
   ends: [/^(reporting ends|berichtsende|fin del informe|fin des rapports|(fim|termino|encerramento) dos relatorios)$/i],
   cost: [/^(cost|spend|amount spent|total spent|total cost)\b/i, /amount spent|spend|^cost$/i, /^(kosten|coste|costo|cout|custo|ausgegebener betrag|importe gastado|montant depense|valor (usado|gasto))\b/i],
-  clicks: [/^link clicks$/i, /^clicks\b/i, /clicks/i, /^(klicks|clics|cliques)\b/i],
+  clicks: [/^link clicks$/i, /^clicks\b/i, /clicks/i, /^link-?klicks$/i, /^(klicks|clics|cliques)\b/i],
   conversions: [/^(conversions|results|purchases|leads|installs|wishlists|website purchases)$/i, /^(conversions|results|purchases|leads|installs|wishlists)\b/i, /^(conversionen|conversiones|conversoes|ergebnisse|resultados|resultats)\b/i],
   currency: [/^(currency|currency code|wahrung|wahrungscode|moneda|codigo de moneda|devise|code devise|moeda|codigo da moeda)$/i],
 };
@@ -132,7 +132,9 @@ export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark
   const slashed = body.map((r) => (r[col.date] ?? "").match(/^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}$/)).filter((m) => !!m);
   const mustBeDayFirst = slashed.some((m) => +m[1] > 12);
   const mustBeMonthFirst = slashed.some((m) => +m[2] > 12);
-  const dayFirst = mustBeDayFirst || (!mustBeMonthFirst && (opts.dayFirst ?? false));
+  // Nobody writes 3.4.2026 for the fourth of March, and only English exports put the month first.
+  const dotted = body.some((r) => /^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(r[col.date] ?? "")) || /^(tag|datum|fecha|jour|dia|berichtsbeginn|inicio|debut)/i.test(plain(head[col.date]));
+  const dayFirst = mustBeDayFirst || (!mustBeMonthFirst && (dotted || (opts.dayFirst ?? false)));
 
   // One file uses one decimal mark. A number that can only be read one way settles the rest.
   const figures = body.flatMap((r) => [col.cost, col.clicks, col.conversions].filter((i) => i >= 0).map((i) => (r[i] ?? "").replace(/[^\d.,-]/g, "")));
@@ -169,7 +171,7 @@ export function readCsv(text: string, opts: { dayFirst?: boolean; decimal?: Mark
       date: head[col.date], cost: head[col.cost],
       clicks: head[col.clicks], conversions: head[col.conversions],
     },
-    ambiguousDates: slashed.length > 0 && !mustBeDayFirst && !mustBeMonthFirst,
+    ambiguousDates: slashed.length > 0 && !dotted && !mustBeDayFirst && !mustBeMonthFirst,
     ambiguousNumbers: unclear && !settled ? unclear : null,
     ...(named && { currency: named }),
   };

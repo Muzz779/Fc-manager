@@ -1,6 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
-import { Button, Empty, Field, Input, Note, PageHead } from "@/components/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Empty, Field, Input, Note } from "@/components/ui";
 import { download } from "@/lib/download";
 import { cx } from "@/lib/cx";
 import { SOURCES } from "@/lib/data/sources";
@@ -23,24 +23,25 @@ const inRange = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2020-01-01
  * and only a real date is saved, so nothing on the plan disappears halfway through.
  */
 function DateField({ label, value, onChange }: { label: string; value?: string; onChange: (d: string | undefined) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [error, setError] = useState<string | null>(null);
+  // The browser owns the text while someone types. Half a date, or a year on its way to 2027, is never saved.
+  useEffect(() => { const el = box.current; if (el && document.activeElement !== el && el.value !== (value ?? "")) el.value = value ?? ""; }, [value]);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const settle = (final: boolean) => {
+    clearTimeout(wait.current);
+    const el = box.current;
+    if (!el) return;
+    if (el.validity.badInput) return final ? setError("Finish the date, or clear it") : undefined;
+    if (el.value && !inRange(el.value)) return final ? setError("Pick a year from 2020 to 2099") : undefined;
+    setError(null);
+    if (el.value !== (value ?? "")) onChange(el.value || undefined);
+  };
   return (
     <Field label={label} className="w-56" error={error}>
-      {(p) => <Input {...p} type="date" min="2020-01-01" max="2099-12-31" value={draft ?? value ?? ""} onChange={(e) => {
-        const d = e.target.value;
-        setError(null);
-        // Half-typed parts read as empty. Leave the box alone and wait for the rest.
-        if (!d && e.target.validity.badInput) return;
-        setDraft(d);
-        if (inRange(d)) onChange(d);
-        else if (!d) onChange(undefined);
-      }} onBlur={(e) => {
-        const d = e.target.value;
-        if (d && !inRange(d)) return setError("Pick a year from 2020 to 2099");
-        if (!d && e.target.validity.badInput) return setError("Finish the date, or clear it");
-        setDraft(null);
-      }} />}
+      {(p) => <Input {...p} ref={box} type="date" min="2020-01-01" max="2099-12-31" defaultValue={value ?? ""}
+        onChange={() => { setError(null); clearTimeout(wait.current); wait.current = setTimeout(() => settle(false), 900); }} onBlur={() => settle(true)} />}
     </Field>
   );
 }
@@ -65,14 +66,18 @@ function PlanScreen({ w }: { w: Workspace }) {
 
   return (
     <>
-      <PageHead title="Launch plan" actions={date && (
+      <header className={cx("full pb-10 pt-9 sm:pb-14 sm:pt-14", !date ? "field-wait" : !out && (clash || late.length >= 4) ? "field-stop" : "field-go")}>
+        <h1 className={date ? "type-head text-title" : "type-poster"}>Launch plan</h1>
+        {date && <p className="type-hero mt-3">{left > 0 ? `${count(left, "day", "days")} to go` : left === 0 ? "It is today" : `${count(-left, "day", "days")} ago`}</p>}
+        <p className="measure mt-5 text-[1.2rem]">Work backwards from the day. Most launches are decided in the weeks nobody sees.</p>
+        <div className="no-print mt-8 flex flex-wrap items-end gap-x-6 gap-y-4">
+          <DateField label={plan.event} value={date} onChange={setDate} />
+          {date && (
         <Button look="plain" onClick={() => download(`${slug(w.name) || "launch"}-plan.ics`, toIcs(`${w.name} launch`, w.id, rows.map((r) => "task" in r
           ? { id: r.task.id, date: r.date, title: r.task.title, notes: r.task.why } : { id: r.event.id, date: r.date, title: r.event.name, notes: r.event.note }), new Date()), "text/calendar")}>Add to my calendar</Button>
-      )}>Work backwards from the day. Most launches are decided in the weeks nobody sees.</PageHead>
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-        <DateField label={plan.event} value={date} onChange={setDate} />
-        {date && <p className="type-figure pb-1">{left > 0 ? `${count(left, "day", "days")} to go` : left === 0 ? "It is today" : `${count(-left, "day", "days")} ago`}</p>}
-      </div>
+          )}
+        </div>
+      </header>
       {!date && (
         <div className="mt-8"><Empty title={w.model === "steam" ? "When does it come out?" : "When is your big day?"} action={<Button onClick={() => setDate(addDays(day, -plan.tasks[0].week * 7 + 7))}>Use the earliest comfortable date</Button>}>
           Pick a date and every task gets its own deadline. No date in mind? The full plan needs {count(-plan.tasks[0].week, "week", "weeks")}.
@@ -87,7 +92,7 @@ function PlanScreen({ w }: { w: Workspace }) {
       )}
       {!out && noFest && <Note className="mt-6 !text-base">{noFest}</Note>}
       {date && (
-        <ol className="mt-9">
+        <ol className="mt-12 lg:mt-16">
           {rows.map((r, i) => {
             const isTask = "task" in r;
             const id = isTask ? r.task.id : r.event.id;
@@ -97,13 +102,13 @@ function PlanScreen({ w }: { w: Workspace }) {
             const source = isTask && r.task.source ? SOURCES[r.task.source] : undefined;
             const isDay = isTask && r.task.week === 0 && !rows.slice(0, i).some((x) => "task" in x && x.task.week === 0);
             return (
-              <li key={id}>
-                {month && <h2 className={cx("type-head mb-2", i > 0 && "mt-8")}>{new Date(`${r.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</h2>}
-                <div className={cx("grid grid-cols-[4.5rem_1fr] gap-x-4 rounded-ctl px-3 py-3 sm:grid-cols-[6rem_1fr]", isDay ? "bg-wheat text-[#14233b]" : isTask ? "" : "bg-inset")}>
-                  <span className={cx("pt-0.5 font-[650] tabular-nums", overdue && "text-bad")}>{shortDate(r.date)}{overdue && <span className="type-small block font-[600]">Overdue</span>}</span>
+              <li key={id} className={cx(isDay && "field-go", month && !isDay && i > 0 && "mt-12", "lg:grid lg:grid-cols-[21rem_1fr] lg:gap-x-16")}>
+                {month ? <h2 className={cx("type-title pb-4 lg:border-t-2 lg:border-ink lg:pt-5", isDay && "px-4 pt-4")}>{new Date(`${r.date}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}</h2> : <span className="max-lg:hidden" />}
+                <div className={cx("grid grid-cols-[4.5rem_1fr] gap-x-4 py-5 sm:grid-cols-[6rem_1fr]", month ? "border-t-2 border-ink" : "border-t border-line", (isDay || !isTask) && "px-4", !isTask && "field-wait")}>
+                  <span className={cx("pt-0.5 text-[1.15rem] font-[850] [font-stretch:80%]", overdue && "text-bad")}>{shortDate(r.date)}{overdue && <span className="type-small block font-[650] [font-stretch:100%]">Overdue</span>}</span>
                   {isTask ? (
                     <label className="flex items-start gap-3">
-                      <input type="checkbox" checked={done} className="mt-1 size-5 shrink-0 accent-[var(--blue)]"
+                      <input type="checkbox" checked={done} className="mt-0.5 size-6 shrink-0 accent-[var(--act)]"
                         onChange={() => edit((x) => ({ doneTasks: x.doneTasks.includes(id) ? x.doneTasks.filter((t) => t !== id) : [...x.doneTasks, id] }), w.id)} />
                       <span><span className={cx("type-sub block", done && "line-through decoration-2")}>{r.task.title}</span>
                         <span className={isDay ? "" : "text-soft"}>{r.task.why}</span></span>

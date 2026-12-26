@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { NumberInput } from "@/components/ui";
 import { SOURCES } from "@/lib/data/sources";
 import { channelsFor } from "@/lib/engine/channels";
@@ -23,7 +23,10 @@ export function NumbersEditor({ w, onChange }: { w: Workspace; onChange: (number
   // Ads have published rates of their own, and the forecast uses those until the owner knows better.
   const ads = channelsFor(w.model, w.variant).filter((c) => c.kind === "paid" && c.prior?.(w.model, w.variant)?.convert).slice(0, 2)
     .map((c) => `${showStage("rate", resolveStages(blank, c).convert!.mid, w.currency)} for ${c.name}`);
+  // Clearing the box to retype a measured figure should not turn it into a guess.
+  const sureOf = useRef<Partial<Record<StageKey, boolean>>>({});
   const set = (key: StageKey, v: OwnNumber | null) => {
+    if (v) sureOf.current[key] = v.sure; else if (w.numbers[key]) sureOf.current[key] = w.numbers[key].sure;
     const next = { ...w.numbers };
     if (v) next[key] = v;
     else delete next[key];
@@ -47,14 +50,14 @@ export function NumbersEditor({ w, onChange }: { w: Workspace; onChange: (number
                 id={id} aria-describedby={`${id}-help ${id}-blank`} value={own?.value ?? (zero === s.key ? 0 : undefined)} percent={s.kind === "rate"}
                 unit={s.kind === "money" ? { before: symbol } : undefined}
                 placeholder={s.key === "convert" && ads.length ? undefined : number(s.kind === "rate" ? d.mid * 100 : d.mid)}
-                onValue={(v) => { setZero(v === 0 ? s.key : null); set(s.key, v && v > 0 ? { value: v, sure: own?.sure ?? false } : null); }}
+                onValue={(v) => { setZero(v === 0 ? s.key : null); set(s.key, v && v > 0 ? { value: v, sure: own?.sure ?? sureOf.current[s.key] ?? false } : null); }}
               />
               {own ? (
                 <fieldset className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
                   <legend className="sr-only">How sure are you about: {s.ask}</legend>
                   {([[true, "I measured it"], [false, "It's a guess"]] as const).map(([sure, label]) => (
                     <label key={label} className="type-small flex min-h-7 items-center gap-2">
-                      <input type="radio" name={`${id}-sure`} checked={own.sure === sure} onChange={() => set(s.key, { ...own, sure })} className="size-4 accent-[var(--blue)]" />
+                      <input type="radio" name={`${id}-sure`} checked={own.sure === sure} onChange={() => set(s.key, { ...own, sure })} className="size-4 accent-[var(--act)]" />
                       {label}
                     </label>
                   ))}

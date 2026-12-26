@@ -9,17 +9,21 @@ export type SyncState = "idle" | "saving" | "saved" | "offline" | "error" | "sig
 export const useSync = create<{ state: SyncState; message?: string; /** Something the owner should hear once. */ notice?: string }>(() => ({ state: "idle" }));
 
 class SignedOut extends Error {}
-class Refused extends Error {}
+class Refused extends Error { constructor(message: string, readonly final = false) { super(message); } }
+/** When each copy we sent was last changed. If its answer got lost, this is how we know our own work again. */
+const sent = new Map<string, number>();
+/** Copies the account has turned down for good, such as one that is too big. Sent again once they change. */
+const declined = new Map<string, { at: number; why: string }>();
 
 /** Whose work this run is saving. The server refuses it if the browser has since signed in as someone else. */
 let acting = "";
 async function call(path: string, init?: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(path, { cache: "no-store", ...init, headers: { "x-account": acting, ...(init?.body ? { "content-type": "application/json" } : {}) } });
+  const res = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(30_000), ...init, headers: { "x-account": acting, ...(init?.body ? { "content-type": "application/json" } : {}) } });
   if (res.status === 401) throw new SignedOut();
   // Signed out, here or in another tab, while this was on its way. The answer must not land in a cleared screen.
   if (useStore.getState().account !== acting) throw new SignedOut();
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok && res.status !== 409 && res.status !== 404) throw new Refused(typeof body.error === "string" ? body.error : "The account could not be reached.");
+  if (!res.ok && res.status !== 409 && res.status !== 404) throw new Refused(typeof body.error === "string" ? body.error : "The account could not be reached.", res.status === 413 || res.status === 400);
   return { status: res.status, body };
 }
 
@@ -60,6 +64,7 @@ async function push(id: string, tries = 0): Promise<void> {
   const s = useStore.getState();
   const w = s.workspaces[id];
   if (!w) return;
+  sent.set(id, w.updatedAt);
   const { status, body } = await call(`/api/sync/${id}`, { method: "PUT", body: JSON.stringify({ baseVersion: s.sync[id]?.version ?? 0, data: w }) });
   if (status === 200) return useStore.getState().pushed(w, body.version as number);
   if (tries >= 3) throw new Refused("Another device keeps changing this. It will try again soon.");
@@ -88,12 +93,19 @@ async function run() {
   try {
     await pull();
     for (const [id, version] of Object.entries(s().gone)) await each("", async () => {
-      const { status, body } = await call(`/api/sync/${id}?version=${version}`, { method: "DELETE" });
+      const drop = (v: number) => call(`/api/sync/${id}?version=${v}`, { method: "DELETE" });
+      let { status, body } = await drop(version);
+      // What stopped it was our own last save, whose answer never arrived.
+      if (status === 409 && sent.get(id) === (body.data as Workspace | undefined)?.updatedAt) ({ status, body } = await drop(body.version as number));
       s().settleGone(id);
       // Another device worked on it after this one last looked. Its work wins over the deletion.
       if (status === 409 && take(id, body.version as number, body.data)) useSync.setState({ notice: `${s().workspaces[id]?.name} was changed on another device after you deleted it, so it is back. Delete it again if you still want to.` });
     });
-    for (const w of Object.values(s().workspaces)) if (changed(w)) await each(w.name, () => push(w.id));
+    for (const w of Object.values(s().workspaces)) if (changed(w)) await each(w.name, async () => {
+      const no = declined.get(w.id);
+      if (no?.at === w.updatedAt) throw new Refused(no.why);
+      try { await push(w.id); } catch (e) { if (e instanceof Refused && e.final) declined.set(w.id, { at: w.updatedAt, why: e.message }); throw e; }
+    });
     useSync.setState(problems.length ? { state: "error", message: problems[0] } : { state: "saved", message: undefined });
   } catch (e) {
     if (e instanceof SignedOut) {
@@ -102,7 +114,7 @@ async function run() {
       else useSync.setState({ state: s().account ? "signed-out" : "idle" });
     }
     else if (e instanceof Refused) useSync.setState({ state: "error", message: e.message });
-    else if (e instanceof TypeError) useSync.setState({ state: "offline" });
+    else if (e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError")) useSync.setState({ state: "offline" });
     else { console.error(e); useSync.setState({ state: "error", message: "Something went wrong while saving. It will try again." }); }
   }
 }
@@ -127,8 +139,9 @@ export function startSync() {
   started = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const soon = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => void syncNow(), ms); };
-  // Not reaching the server yet is a reason to keep asking. Only a clear "nobody is signed in" stops it.
-  const may = () => { const { me } = useMe.getState(); return !me || me.down || !!me.user; };
+  // Not reaching the server yet is a reason to keep asking. So is having been signed out, because another
+  // tab may have signed back in. Only a browser with no account at all stops asking.
+  const may = () => { const { me } = useMe.getState(); return !me || me.down || !!me.user || !!useStore.getState().account; };
   void refreshMe().then((me) => { if (me?.user) soon(0); });
   useStore.subscribe((now, before) => {
     // Another tab signed in or out.
@@ -143,6 +156,8 @@ export function startSync() {
     else if (unsaved()) void syncNow();
   });
   // An open page keeps up with the other devices, not only with its own changes.
+  // Asking who is signed in also keeps the sign-in alive in a tab that is never closed.
+  setInterval(() => { if (document.visibilityState === "visible" && useMe.getState().me?.user) void refreshMe(); }, 6 * 3_600_000);
   setInterval(() => { if (document.visibilityState === "visible" && may()) soon(0); }, 45_000);
   // Closing the tab before the last change has reached the account.
   window.addEventListener("beforeunload", (e) => {

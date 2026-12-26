@@ -8,7 +8,8 @@ import { useBusiness } from "@/components/app/use";
 import { VerdictHistory } from "@/components/app/verdict-history";
 import { Grains, GrainTable } from "@/components/grains";
 import { Button, ButtonLink, Dialog, Empty, Field, Input, Note, NumberInput, Textarea, useToast } from "@/components/ui";
-import { VerdictWord } from "@/components/verdict-word";
+import { verdictField, verdictWord } from "@/components/verdict-word";
+import { cx } from "@/lib/cx";
 import { channelById } from "@/lib/engine/channels";
 import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR, type VerdictKind } from "@/lib/engine/verdict";
 import { count, number, outOf50, shortDate, tidy } from "@/lib/format";
@@ -47,6 +48,7 @@ function Detail({ bet }: { bet: Bet }) {
   const { one, many } = model.event;
   const freeTime = t.hours > 0 && w.hourlyValue <= 0;
   const unpriced = needsPrice(t);
+  const newBet = (cap: number) => `/app/bets/new?channel=${bet.channel}&cap=${cap}&for=${w.id}`;
 
   const say: Record<VerdictKind, { title: string; text: string }> = {
     waiting: unpriced ? { title: "No verdict without a cost", text: t.hours > 0
@@ -54,7 +56,7 @@ function Detail({ bet }: { bet: Bet }) {
       : `You logged ${count(t.conversions, one, many)} and nothing they cost. Add the money or hours behind them and the verdict appears.` } : { title: "Waiting for results", text: `Log what you spend and what comes back. Once a week is enough. The verdict needs about ${m(STOP_FLOOR * v.limit)} of evidence before it will say stop.${effort ? ` This kind of work also needs about ${weeks} to show.` : ""}` },
     scale: v.short ? { title: "It works. Run it for longer.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(v.limit)}. But the cap was used up in ${count(t.days, "day", "days")}, so you have not seen a whole week. Start it again at the same daily budget for a full week before you raise it.` } : { title: "This one works. Put more in.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(v.limit)}. ${channel.kind === "paid" ? "Raise the daily budget by about a fifth, wait a week, and check again. Doubling it overnight usually breaks it." : "Give it about a fifth more time each week, and check it still works. Free channels run out of easy wins before paid ones do."}` },
     stop: { title: "Stop this one", text: `There is at least a 90% chance that one ${one} really costs more than your limit of ${m(v.limit)}. ${effort ? "More hours" : "More money"} will not change that. A different idea might.` },
-    unclear: { title: "Too close to call", text: `You reached the limit without a clear answer. Treat it as a no unless you can name one thing you would change, then test that as a new bet.` },
+    unclear: v.promising ? { title: "It looks good, on too little", text: `At this price it is probably well inside your limit of ${m(v.limit)}. But ${count(t.conversions, one, many)} can be luck, and it takes ${MIN_CONVERSIONS_TO_SCALE} to rule that out. Run it again with a bigger cap before you believe it or drop it.` } : { title: "Too close to call", text: `You reached the limit without a clear answer. Treat it as a no unless you can name one thing you would change, then test that as a new bet.` },
     keep: {
       title: v.holdUp === "time" ? "Too soon to judge" : v.holdUp ? "Looking good. Do not touch it yet." : "Keep it running",
       text: v.holdUp === "time" ? `Little has come back so far, and that is normal. ${channel.name} needs about ${weeks} before the results mean anything.${t.cost >= bet.cap ? " You have put in everything you allowed, so stop adding hours and only log what comes back." : ""}`
@@ -68,61 +70,65 @@ function Detail({ bet }: { bet: Bet }) {
 
   return (
     <>
-      <p className="no-print mb-3"><Link className="link" href="/app/bets">All bets</Link></p>
-      <header className="mb-6">
-        <h1 className="type-title">{bet.name}</h1>
-        <p className="mt-2 text-soft">{channel.name}, started {shortDate(bet.start, true)}{ended && bet.endedOn ? `, ended ${shortDate(bet.endedOn, true)}` : ""}. {bet.why}</p>
-      </header>
-
-      <section aria-labelledby="verdict" className="panel grid gap-x-12 gap-y-7 p-5 sm:p-8 lg:grid-cols-[1fr_1.25fr]">
+      <section aria-labelledby="verdict" className={cx("full pb-10 pt-7 sm:pb-14 sm:pt-9", v.totals.cost > 0 || kind !== "waiting" ? verdictField(!ended && v.promising ? "keep" : kind) : "field-wait")}>
+        <p className="no-print"><Link className="link font-[650]" href="/app/bets">All bets</Link></p>
+        <header className="mt-7 grid items-end gap-x-14 gap-y-6 lg:grid-cols-[1fr_minmax(0,24rem)]">
+          <p className="type-hero" aria-hidden>{verdictWord(kind, !ended && (v.short || v.promising), unpriced)}</p>
+          <div className="lg:pb-2">
+            <h1 className="type-head">{bet.name}</h1>
+            <p className="mt-1.5">{channel.name}, started {shortDate(bet.start, true)}{ended && bet.endedOn ? `, ended ${shortDate(bet.endedOn, true)}` : ""}. {bet.why}</p>
+          </div>
+        </header>
+        <div className="mt-12 grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,27rem)_1fr]">
         <div>
-          <VerdictWord kind={kind} short={!ended && v.short} unpriced={unpriced} />
-          <h2 id="verdict" className="type-title mt-4">{ended ? { scale: "It worked", stop: "It did not work", unclear: "It ended unclear", keep: "", waiting: "" }[kind] : say[kind].title}</h2>
-          <p className="mt-3 text-[1.0625rem] text-soft">
+          <h2 id="verdict" className="type-title">{ended ? { scale: "It worked", stop: "It did not work", unclear: "It ended unclear", keep: "", waiting: "" }[kind] : say[kind].title}</h2>
+          <p className="mt-4 text-[1.15rem]">
             {ended ? `${count(t.conversions, one, many)} for ${m(t.cost)}${v.observedCost ? `, ${m(v.observedCost)} each` : ""}, against a limit of ${m(v.limit)}.` : say[kind].text}
           </p>
-          {!ended && v.moved && <Note kind="warn" className="mt-4">{movedNote(bet, v, one, w.currency)} This bet is now judged against the lower figure. <Link href="/app/numbers" className="underline">Check your numbers</Link>.</Note>}
+          {v.moved && <Note kind="warn" className="mt-4">{movedNote(bet, v, one, w.currency)} This bet {ended ? "was" : "is now"} judged against the lower figure. <Link href="/app/numbers" className="underline">Check your numbers</Link>.</Note>}
           {freeTime && !unpriced && <Note kind="warn" className="mt-4">You logged hours, but your time is priced at zero, so this bet looks free. <Link href="/app/numbers" className="underline">Set what an hour is worth</Link>.</Note>}
           {!ended ? (
-            <div className="no-print mt-6 flex flex-wrap gap-3">
+            <div className="no-print mt-7 flex flex-wrap gap-3">
               {unpriced && t.hours > 0 && <ButtonLink href="/app/numbers#means">Price your time</ButtonLink>}
-              {kind === "scale" && <ButtonLink href={`/app/bets/new?channel=${bet.channel}&cap=${v.short ? bet.cap : tidy(bet.cap * 1.5)}`}>{v.short ? "Run it again" : "Start a bigger bet"}</ButtonLink>}
-              <Button look={kind === "stop" || kind === "unclear" ? "main" : "plain"} onClick={() => setEnding(true)}>End this bet</Button>
+              {kind === "scale" && <ButtonLink href={newBet(v.short ? tidy(bet.cap * Math.max(1, Math.max(channel.minDays, MIN_DAYS_TO_SCALE) / Math.max(1, t.days))) : tidy(bet.cap * 1.5))}>{v.short ? "Run it again" : "Start a bigger bet"}</ButtonLink>}
+              {v.promising && <ButtonLink href={newBet(tidy(Math.max(bet.cap * 2, (t.cost / Math.max(1, t.conversions)) * MIN_CONVERSIONS_TO_SCALE * 2)))}>Run it again with more</ButtonLink>}
+              <Button look={kind === "stop" || (kind === "unclear" && !v.promising) ? "main" : "plain"} onClick={() => setEnding(true)}>End this bet</Button>
             </div>
           ) : bet.lesson ? (
-            <div className="mt-6 border-l-4 border-wheat pl-4"><p className="font-[650]">What it taught you</p><p className="mt-1">{bet.lesson}</p></div>
+            <div className="mt-7 border-t-2 border-ink pt-4 text-[1.1rem]"><p className="font-[650]">What it taught you</p><p className="mt-1">{bet.lesson}</p></div>
           ) : <Button className="no-print mt-6" onClick={() => setEnding(true)}>Write down what you learned</Button>}
         </div>
         <div>
           {t.cost > 0 ? (
             <>
-              <h3 className="mb-3 font-[650]">What one {one} really costs, in 50 equally likely cases</h3>
-              <Grains values={v.grains} mark={v.limit} good="below" floor={0} format={m} height={170} markLabel={`Your limit, ${m(v.limit)}`}
+              <h3 className="mb-5 text-[1.15rem] font-[700]">What one {one} really costs, in 50 equally likely cases</h3>
+              <Grains values={v.grains} mark={v.limit} good="below" floor={0} format={m} height={360} pour markLabel={`Your limit, ${m(v.limit)}`}
                 goodLabel="within your limit" badLabel="over it" summary={`${outOf50(v.probGood)} of 50 equally likely true costs are within your limit of ${m(v.limit)}. The likely range is ${m(v.costPerEvent.low)} to ${m(v.costPerEvent.high)}.`} />
               <GrainTable values={v.grains} format={m} what={`Likely true cost of one ${one}`} />
             </>
           ) : (
-            <div className="grid h-full min-h-40 place-items-center rounded-ctl bg-inset p-6 text-center text-soft">{unpriced ? "The grains need a cost to work from." : "The grains appear with your first logged result."}</div>
+            <div className="grid min-h-72 place-items-center bg-inset p-6 text-center text-[1.1rem]">{unpriced ? "The grains need a cost to work from." : "The grains appear with your first logged result."}</div>
           )}
+        </div>
         </div>
       </section>
 
-      <dl className="mt-7 grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4">
+      <dl className="mt-10 grid grid-cols-2 gap-x-8 gap-y-7 sm:grid-cols-4">
         {[
           ["Used so far", m(t.cost), `of a ${m(bet.cap)} cap`],
           [many.charAt(0).toUpperCase() + many.slice(1), number(t.conversions), v.observedCost ? `${m(v.observedCost)} each` : "none yet"],
           ["Clicks", number(t.clicks), t.clicks > 0 ? `${((t.conversions / t.clicks) * 100).toFixed(1)}% turned into ${many}` : "not logged"],
           ["Days", number(t.days), t.last ? `last logged ${shortDate(t.last)}` : "nothing logged"],
         ].map(([label, big, small]) => (
-          <div key={label}><dt className="text-soft">{label}</dt><dd className="type-figure mt-0.5">{big}</dd><dd className="type-small text-soft">{small}</dd></div>
+          <div key={label}><dt className="font-[650]">{label}</dt><dd className="type-figure mt-1.5">{big}</dd><dd className="type-small text-soft">{small}</dd></div>
         ))}
       </dl>
 
       {bet.entries.length >= 2 && <VerdictHistory bet={bet} w={w} />}
 
-      <section aria-labelledby="log" className="mt-12">
+      <section aria-labelledby="log" className="mt-16">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="log" className="type-head">Results</h2>
+          <h2 id="log" className="type-title">Results</h2>
           {!ended && !effort && <Button look="plain" small className="no-print" onClick={() => setImporting(true)}>Import from Google or Meta</Button>}
         </div>
         {!ended && <LogForm bet={bet} effort={effort} />}
@@ -140,7 +146,7 @@ function Detail({ bet }: { bet: Bet }) {
         <p className="type-small mt-2 text-soft">Its results will stop shaping your forecast.</p>
       </div>
 
-      <EndDialog bet={bet} paid={!effort} outcome={ended ? kind : v.kind} open={ending} onClose={() => setEnding(false)} />
+      <EndDialog bet={bet} limit={v.limit} paid={!effort} outcome={ended ? kind : v.kind} open={ending} onClose={() => setEnding(false)} />
       <CsvImport open={importing} onClose={() => setImporting(false)} eventMany={many} currency={w.currency} fx={w.fx} onRows={(rows) => {
         const days = new Set(rows.map((r) => r.date));
         const ids = new Set(rows.map((r) => `day-${r.date}`));
@@ -168,10 +174,11 @@ function LogForm({ bet, effort }: { bet: Bet; effort: boolean }) {
     <Field label={label}>{(p) => <NumberInput {...p} key={round} value={f[k]} unit={before ? { before } : undefined} max={k === "hours" ? 1e4 : undefined} onValue={(x) => setF((s) => ({ ...s, [k]: x }))} />}</Field>
   );
   return (
-    <form ref={form} noValidate className="no-print mt-3 rounded-panel bg-panel p-5" onSubmit={(e) => {
+    <form ref={form} noValidate className="no-print mt-5 bg-panel p-5 sm:p-7" onSubmit={(e) => {
       e.preventDefault();
       if (!f.date || f.date > today()) return setError(f.date ? "That date is in the future" : "Pick a date");
-      if (!f.cost && !f.hours && !f.conversions && !f.clicks) return setError("Fill in at least one number");
+      // Zero is a result too: a week of work with nothing back is worth writing down.
+      if ([f.cost, f.hours, f.conversions, f.clicks].every((x) => x === null)) return setError("Fill in at least one number");
       if (bet.entries.length >= MAX_ENTRIES) return setError(`This bet already holds ${MAX_ENTRIES} results, which is the most it can. End it and start a new one.`);
       const entry: BetEntry = { id: newId(), date: f.date, cost: f.cost ?? 0, hours: f.hours ?? 0, clicks: f.clicks ?? 0, conversions: f.conversions ?? 0 };
       patchBet(bet.id, (b) => ({ entries: byDate([...b.entries, entry]) }));
@@ -202,9 +209,9 @@ function EntryTable({ bet }: { bet: Bet }) {
   if (!rows.length) return null;
   return (
     <div className="relative mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Logged results">
-      <table className="w-full min-w-[30rem] tabular-nums">
+      <table className="w-full min-w-[30rem]">
         <thead>
-          <tr className="type-small border-b border-edge text-right text-soft">
+          <tr className="type-small border-b-2 border-ink text-right">
             <th scope="col" className="py-2 text-left font-[600]">Date</th><th scope="col" className="font-[600]">Spent</th>{hours && <th scope="col" className="font-[600]">Hours</th>}
             <th scope="col" className="font-[600]">Clicks</th><th scope="col" className="font-[600]">{model.event.many.charAt(0).toUpperCase() + model.event.many.slice(1)}</th><th className="no-print w-24"><span className="sr-only">Remove</span></th>
           </tr>
@@ -213,7 +220,7 @@ function EntryTable({ bet }: { bet: Bet }) {
           {shown.map((e) => (
             <tr key={e.id} className="border-b border-line text-right">
               <th scope="row" className="py-2 text-left font-[600]">{shortDate(e.date, true)}</th><td>{m(e.cost)}</td>{hours && <td>{number(e.hours)}</td>}<td>{number(e.clicks)}</td><td>{number(e.conversions)}</td>
-              <td className="no-print"><button type="button" className="type-small px-2 py-1.5 text-blue hover:underline" aria-label={`Remove ${shortDate(e.date)}`} onClick={() => {
+              <td className="no-print"><button type="button" className="type-small px-2 py-1.5 text-act hover:underline" aria-label={`Remove ${shortDate(e.date)}`} onClick={() => {
                 patchBet(bet.id, (b) => ({ entries: b.entries.filter((x) => x.id !== e.id) }));
                 toast(`Removed ${shortDate(e.date)}`, { label: "Undo", run: () => patchBet(bet.id, (b) => ({ entries: byDate([...b.entries.filter((x) => x.id !== e.id), e]) }), w.id) });
               }}>Remove</button></td>
@@ -226,7 +233,7 @@ function EntryTable({ bet }: { bet: Bet }) {
   );
 }
 
-function EndDialog({ bet, paid, outcome, open, onClose }: { bet: Bet; paid: boolean; outcome: VerdictKind; open: boolean; onClose: () => void }) {
+function EndDialog({ bet, limit, paid, outcome, open, onClose }: { bet: Bet; limit: number; paid: boolean; outcome: VerdictKind; open: boolean; onClose: () => void }) {
   const [lesson, setLesson] = useState(bet.lesson ?? "");
   const toast = useToast();
   const already = bet.status === "ended";
@@ -235,8 +242,8 @@ function EndDialog({ bet, paid, outcome, open, onClose }: { bet: Bet; paid: bool
     <Dialog open={open} onClose={onClose} title={already ? "What did it teach you?" : "End this bet"}>
       <form onSubmit={(e) => {
         e.preventDefault();
-        const before = { status: bet.status, outcome: bet.outcome, endedOn: bet.endedOn, lesson: bet.lesson };
-        patchBet(bet.id, () => already ? { lesson: lesson.trim() } : { status: "ended", outcome: final, endedOn: today(), lesson: lesson.trim() });
+        const before = { status: bet.status, outcome: bet.outcome, endedOn: bet.endedOn, endedLimit: bet.endedLimit, lesson: bet.lesson };
+        patchBet(bet.id, () => already ? { lesson: lesson.trim() } : { status: "ended", outcome: final, endedOn: today(), endedLimit: limit, lesson: lesson.trim() });
         toast(already ? "Saved" : "Bet ended", already ? undefined : { label: "Undo", run: () => patchBet(bet.id, () => before) });
         onClose();
       }}>

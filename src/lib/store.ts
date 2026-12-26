@@ -75,6 +75,8 @@ const storage: StateStorage = {
 
 /** Which business this tab has open. Two tabs can work on two businesses. */
 const TAB = "thresh-open";
+/** A setup somebody has started and not finished. */
+export const SETUP_DRAFT = "thresh-setup";
 const openInTab = () => { try { return sessionStorage.getItem(TAB); } catch { return null; } };
 
 /** Earlier versions kept a plain list. */
@@ -194,11 +196,14 @@ export const useStore = create<State>()(
             activeId: s.activeId && workspaces[s.activeId] ? s.activeId : Object.keys(back?.workspaces ?? workspaces)[0] ?? null,
           };
         }),
-      leaveAccount: () =>
+      leaveAccount: () => {
+        // A half-finished setup can hold a business name and its prices.
+        try { sessionStorage.removeItem(SETUP_DRAFT); } catch { /* nothing kept, nothing to clear */ }
         set((s) => {
           const workspaces = pick(s.workspaces, (_, w) => !!w.example);
           return { workspaces, sync: {}, gone: {}, account: null, unreadable: [], activeId: Object.keys(workspaces)[0] ?? null };
-        }),
+        });
+      },
       detach: () =>
         set((s) => {
           const theirs = s.account ? holdBack(s) : null;

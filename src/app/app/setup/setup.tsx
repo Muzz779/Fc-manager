@@ -10,11 +10,11 @@ import { MODEL_LIST, type ModelId } from "@/lib/engine/models";
 import { goodGrains } from "@/lib/engine/forecast";
 import { buildPlan } from "@/lib/engine/plan";
 import { money } from "@/lib/format";
-import { useStore } from "@/lib/store";
+import { SETUP_DRAFT as DRAFT, useStore } from "@/lib/store";
 import { blankWorkspace, toBusiness, type Workspace } from "@/lib/workspace";
 
 const STEPS = ["What you are growing", "Your numbers", "What you can put in"];
-const DRAFT = "thresh-setup";
+
 
 /** Every visit starts at step one, with whatever was typed before. Only the Back button returns to a later step. */
 export function Setup() {
@@ -53,7 +53,7 @@ function Wizard() {
 
   return (
     <form
-      noValidate
+      noValidate className="full"
       onSubmit={(e) => {
         e.preventDefault();
         if (noName && step !== 1) {
@@ -70,19 +70,23 @@ function Wizard() {
         router.replace("/app/forecast");
       }}
     >
-      <p className="text-soft">Step {step + 1} of 3</p>
-      <h1 ref={head} tabIndex={-1} className="type-title mt-1 outline-none">{STEPS[step]}</h1>
+      <header className="full field-wait pb-9 pt-8 sm:pb-12 sm:pt-12">
+        <div aria-hidden className="flex gap-1.5">{STEPS.map((x, i) => <span key={x} className="h-2.5 flex-1 overflow-hidden rounded-full bg-inset"><span className={cx("block h-full origin-left rounded-full bg-ink transition-transform duration-500 ease-spring", i > step && "scale-x-0")} /></span>)}</div>
+        <p className="mt-6 text-[1.1rem] font-[700]">Step {step + 1} of 3</p>
+        <h1 ref={head} tabIndex={-1} className="type-poster mt-2 max-w-[17ch] outline-none">{STEPS[step]}</h1>
+        {step === 1 && <p className="measure mt-5 text-[1.2rem]">Answer what you can. A guess is better than a blank, and a blank is better than a made-up number.</p>}
+      </header>
 
       {step === 0 && (
-        <div className="mt-7 max-w-3xl space-y-8">
+        <div className="mt-10 max-w-4xl space-y-10">
           <fieldset>
-            <legend className="mb-2 font-[620]">How do you make money?</legend>
-            <div className="divide-y divide-line overflow-hidden rounded-panel bg-panel">
+            <legend className="type-head mb-4">How do you make money?</legend>
+            <div className="divide-y divide-line border-b border-line border-t-2 border-t-ink">
               {MODEL_LIST.map((m) => (
-                <label key={m.id} className="flex items-center gap-4 px-5 py-4 hover:bg-inset has-checked:bg-inset has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-blue">
-                  <input type="radio" name="model" className="size-5 shrink-0 accent-[var(--blue)] outline-none" checked={w.model === m.id}
+                <label key={m.id} className="flex items-center gap-5 px-4 py-4 transition-colors hover:bg-inset has-checked:bg-act has-checked:text-on-act [&:has(:checked)_.text-soft]:text-on-act has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-act">
+                  <input type="radio" name="model" className="size-6 shrink-0 accent-wheat outline-none" checked={w.model === m.id}
                     onChange={() => patch({ model: m.id as ModelId, variant: m.id === "saas" || m.id === "mobile" ? m.variants?.[0]?.id : undefined, numbers: {} })} />
-                  <span><span className="type-sub block">{m.name}</span><span className="text-soft">{m.examples}</span></span>
+                  <span><span className="type-head block">{m.name}</span><span className="text-soft">{m.examples}</span></span>
                 </label>
               ))}
             </div>
@@ -102,15 +106,14 @@ function Wizard() {
 
       {step === 1 && (
         <>
-          <p className="measure mt-2.5 text-[1.0625rem] text-soft">Answer what you can. A guess is better than a blank, and a blank is better than a made-up number.</p>
-          <div className="mt-7 grid items-start gap-8 xl:grid-cols-[1fr_21rem]">
-            <div className="panel p-5 sm:p-8"><NumbersEditor w={w} onChange={(numbers) => patch({ numbers })} /></div>
+          <div className="mt-10 grid items-start gap-12 xl:grid-cols-[1fr_29rem]">
+            <div><NumbersEditor w={w} onChange={(numbers) => patch({ numbers })} /></div>
             <Preview w={w} />
           </div>
         </>
       )}
 
-      {step === 2 && <div className="panel mt-7 max-w-3xl p-5 sm:p-8"><MeansFields w={w} onChange={patch} /></div>}
+      {step === 2 && <div className="mt-10 max-w-3xl"><MeansFields w={w} onChange={patch} /></div>}
 
       <div className="mt-8 flex gap-3">
         <Button type="submit">{step < 2 ? "Continue" : "Show my forecast"}</Button>
@@ -128,10 +131,10 @@ function Preview({ w }: { w: Workspace }) {
   const wins = goodGrains(best.forecast);
   const m = (v: number) => money(v, w.currency);
   return (
-    <aside aria-label="Forecast so far" className={cx("panel p-5 sm:p-6 xl:sticky xl:top-8")}>
-      <h2 className="type-sub">{best.channel.name}, {m(plan.testBudget)}</h2>
-      <p className="type-small mb-3 mt-0.5 text-soft">Your best paid option so far. It moves as you type.</p>
-      <Grains values={best.forecast.grains} mark={0} good="above" floor={-plan.testBudget} format={m} markLabel="Break even" height={150}
+    <aside aria-label="Forecast so far" className={cx("p-6 transition-colors duration-500 sm:p-8 xl:sticky xl:top-24", wins >= 25 ? "field-go" : "field-stop")}>
+      <h2 className="type-title">{best.channel.name}, {m(plan.testBudget)}</h2>
+      <p className="mb-5 mt-3">Your best paid option so far. It moves as you type.</p>
+      <Grains values={best.forecast.grains} mark={0} good="above" floor={-plan.testBudget} format={m} markLabel="Break even" height={240}
         goodLabel="make money" badLabel="lose money" summary={`${wins} of 50 equally likely results make money.`} />
     </aside>
   );

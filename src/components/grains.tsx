@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { quantile } from "@/lib/engine/stats";
 import { cx } from "@/lib/cx";
+import { CELL, fitGrains } from "@/lib/grain-layout";
 
-const KERNEL = "M-8 0C-5.2-5 3.6-5.2 8 0C3.6 5.2-5.2 5-8 0Z";
-const CREASE = "M-4.8.2Q0-.9 4.6 0";
+/** The picture holds 12 kernels, then 12 husks. Each cell is one and a half grains wide and one grain tall. */
+const cell = (n: number): CSSProperties => ({ backgroundPosition: `${(n % 6) * 20}% ${Math.floor(n / 6) * (100 / 3)}%` });
 
 export interface GrainsProps {
   /** Equally likely outcomes, sorted low to high. */
@@ -39,41 +40,20 @@ function useWidth(fallback: number) {
   return [ref, width] as const;
 }
 
-/** Place grains in columns so that no column straddles the line. */
-export function layGrains(values: number[], mark: number, cols: number, floor?: number) {
-  const top = values[Math.floor(values.length * 0.92)] ?? mark;
-  let lo = Math.min(floor ?? values[0], mark, values[0]);
-  const hi = Math.max(top, mark + (mark - lo) * 0.25, lo + Math.abs(lo) * 0.01 + 1e-9);
-  const w = (hi - lo) / (cols - 1);
-  lo = mark - Math.ceil((mark - lo) / w - 1e-9) * w;
-  const stacks: number[] = Array(cols).fill(0);
-  const spots = values.map((v) => {
-    const col = Math.max(0, Math.min(cols - 1, Math.floor((v - lo) / w + 1e-9)));
-    return { col, row: stacks[col]++, v };
-  });
-  return { spots, stacks, lo, w, markCol: Math.round((mark - lo) / w) };
-}
-
 export function Grains({ values, mark, markLabel, good, floor, format, summary, goodLabel, badLabel, mini, pour, height, className }: GrainsProps) {
   const [box, width] = useWidth(mini ? 160 : 640);
   const [hover, setHover] = useState<number | null>(null);
-  const H = height ?? (mini ? 52 : 250);
-  const { laid, scale, pitch, cols, rise } = useMemo(() => {
-    // Biggest grains that still stack inside the plot. More room means a fuller-looking heap.
-    const sizes = mini ? [0.62, 0.54, 0.46, 0.4] : [2.1, 1.85, 1.6, 1.4, 1.2, 1.05, 0.9, 0.8];
-    const fit = (size: number) => {
-      const p = 18 * size;
-      const n = Math.max(9, Math.floor(width / p));
-      const l = layGrains(values, mark, n, floor);
-      return { laid: l, scale: size, pitch: p, cols: n, tall: Math.max(...l.stacks) };
-    };
-    let best = fit(sizes[0]);
-    for (const size of sizes) {
-      best = fit(size);
-      if (best.cols >= 14 && best.cols * best.pitch <= width && best.tall * 9.6 * size <= H - 8 * size) break;
-    }
-    return { ...best, rise: Math.min(9.6 * best.scale, (H - 10 * best.scale) / best.tall) };
-  }, [values, mark, floor, width, H, mini]);
+  const H = height ?? (mini ? 56 : 300);
+  const { laid, size, pitch, cols, rise } = useMemo(() => fitGrains(values, mark, floor, width, H, mini), [values, mark, floor, width, H, mini]);
+  // A heap further down the page waits until someone can see it land.
+  useEffect(() => {
+    const el = box.current;
+    if (!pour || !el || matchMedia("(prefers-reduced-motion: reduce)").matches || el.getBoundingClientRect().top < innerHeight * 0.85) return;
+    el.classList.add("held");
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.remove("held"); o.disconnect(); } }, { rootMargin: "0px 0px -18% 0px" });
+    o.observe(el);
+    return () => o.disconnect();
+  }, [box, pour]);
   const isGood = (v: number) => (good === "above" ? v > mark : v <= mark);
   const goods = values.filter(isGood).length;
   const left = (width - cols * pitch) / 2;
@@ -83,7 +63,7 @@ export function Grains({ values, mark, markLabel, good, floor, format, summary, 
 
   const plot = (
     <div
-      ref={box} className="relative" style={{ height: H }}
+      ref={box} className="relative isolate" style={{ height: H }} role="img" aria-label={summary}
       onPointerMove={mini ? undefined : (e) => {
         const r = e.currentTarget.getBoundingClientRect();
         const c = Math.floor((e.clientX - r.left - left) / pitch);
@@ -91,24 +71,29 @@ export function Grains({ values, mark, markLabel, good, floor, format, summary, 
       }}
       onPointerLeave={() => setHover(null)}
     >
-      <svg viewBox={`0 0 ${width} ${H}`} width="100%" height={H} preserveAspectRatio="xMidYMax meet" role="img" aria-label={summary} className="block overflow-visible">
-        {hover !== null && <rect x={left + hover * pitch} y={0} width={pitch} height={H} className="fill-inset" />}
-        <line x1={0} x2={width} y1={H - 0.5} y2={H - 0.5} className="stroke-edge" />
-        <line x1={markX} x2={markX} y1={mini ? 4 : -6} y2={H} className="stroke-ink" strokeWidth={mini ? 1.25 : 2} />
-        {laid.spots.map(({ col, row, v }, i) => {
-          const lean = ((i * 37) % 17) - 8;
-          return (
-            <g key={i} className="grain" style={{ transform: `translate(${left + (col + 0.5) * pitch}px, ${H - 5 * scale - row * rise}px) rotate(${lean}deg) scale(${scale})` }}>
-              <g className={pour ? "grain-pour" : undefined} style={pour ? ({ "--fall": `${-H * 1.1}px`, animationDelay: `${150 + ((i * 29) % 50) * 22}ms` } as React.CSSProperties) : undefined}>
-                <path d={KERNEL} className={isGood(v) ? "grain-kernel" : "grain-chaff"} strokeWidth={mini ? 1.5 : 1.1} />
-                {isGood(v) && !mini && <path d={CREASE} className="grain-crease" fill="none" strokeWidth={0.9} />}
-              </g>
-            </g>
-          );
-        })}
-      </svg>
+      {hover !== null && <span aria-hidden className="absolute inset-y-0 bg-inset" style={{ left: left + hover * pitch, width: pitch }} />}
+      <span aria-hidden className={cx("absolute inset-x-0 bottom-0 bg-ink", mini ? "h-px" : "h-0.5")} />
+      <span aria-hidden className={cx("absolute bottom-0 bg-ink transition-[left] duration-700 ease-spring", mini ? "top-1 w-[1.5px]" : "-top-1 w-[3px]")} style={{ left: markX - (mini ? 0.75 : 1.5) }} />
+      {laid.spots.map(({ col, row, v }, i) => {
+        const fine = isGood(v);
+        const x = left + (col + 0.5) * pitch, y = H - (mini ? 1 : 2) - size * CELL.sit - row * rise;
+        const style: CSSProperties & Record<`--${string}`, string> = {
+          ...cell((fine ? 0 : 12) + ((i * 7) % 12)), width: size * 1.5, height: size,
+          transform: `translate(${(x - size * CELL.x).toFixed(1)}px, ${(y - size * CELL.y).toFixed(1)}px) rotate(${((i * 37) % 11) - 5}deg)`,
+          // Light comes from the upper left, so whatever is above or to the left throws its shadow on the rest.
+          zIndex: 1 + row * cols + (cols - col), transitionDelay: mini ? undefined : `${(i * 13) % 90}ms`,
+        };
+        if (pour) {
+          style["--fall"] = `${-H * 1.05 - row * 8}px`;
+          style["--from-x"] = fine ? `${((i * 17) % 40) - 20}px` : `${90 + ((i * 23) % 70)}px`;
+          style["--spin"] = `${((i * 53) % 300) - 150}deg`;
+          style["--time"] = `${(fine ? 1050 : 1500) + ((i * 11) % 160)}ms`;
+          style["--wait"] = `${120 + row * 75 + ((i * 29) % 50) * 9}ms`;
+        }
+        return <span key={i} aria-hidden className={cx("grain", (mini || size < 34) && "grain-s", pour && "grain-pour")} style={style} />;
+      })}
       {at && (
-        <div role="presentation" className="type-small pointer-events-none absolute top-1 z-10 w-max max-w-56 -translate-x-1/2 rounded-ctl bg-ink px-3 py-1.5 text-panel"
+        <div role="presentation" className="type-small pointer-events-none absolute top-1 z-[999] w-max max-w-56 -translate-x-1/2 bg-ink px-3 py-1.5 text-page"
           style={{ left: Math.max(105, Math.min(width - 105, left + (hover! + 0.5) * pitch)) }}>
           <strong>{at.n} of {values.length}</strong>{" "}
           {hover === last && values.at(-1)! > at.to ? `land above ${format(at.from)}` : `land between ${format(Math.max(at.from, floor ?? -Infinity))} and ${format(at.to)}`}
@@ -121,15 +106,15 @@ export function Grains({ values, mark, markLabel, good, floor, format, summary, 
   const flip = markX > width * 0.62;
   return (
     <div className={className}>
-      <div className="relative mb-1.5 h-6">
-        <span className="type-small absolute whitespace-nowrap font-[650]" style={flip ? { right: width - markX } : { left: markX }}>{markLabel}</span>
+      <div className="relative mb-2 h-6">
+        <span className="type-small absolute whitespace-nowrap font-[750]" style={flip ? { right: width - markX - 1.5 } : { left: markX - 1.5 }}>{markLabel}</span>
       </div>
       {plot}
-      <div aria-hidden className="type-small mt-1.5 flex justify-between text-soft tabular-nums">
+      <div aria-hidden className="type-small mt-2 flex justify-between font-[600]">
         <span>{format(Math.max(laid.lo, floor ?? -Infinity))}</span>
         <span>{format(laid.lo + cols * laid.w)}{values.at(-1)! > laid.lo + cols * laid.w ? " or more" : ""}</span>
       </div>
-      <ul className={cx("type-small mt-3 flex flex-wrap gap-x-6 gap-y-1", good === "below" && "flex-row-reverse justify-end")}>
+      <ul className={cx("mt-3 flex flex-wrap gap-x-7 gap-y-1", good === "below" && "flex-row-reverse justify-end")}>
         <li className="flex items-center gap-2"><GrainMark chaff /><span><strong>{values.length - goods}</strong> {badLabel}</span></li>
         <li className="flex items-center gap-2"><GrainMark /><span><strong>{goods}</strong> {goodLabel}</span></li>
       </ul>
@@ -137,14 +122,7 @@ export function Grains({ values, mark, markLabel, good, floor, format, summary, 
   );
 }
 
-export function GrainMark({ chaff, className }: { chaff?: boolean; className?: string }) {
-  return (
-    <svg viewBox="-9 -6 18 12" aria-hidden className={cx("w-[1.15rem] shrink-0", className)}>
-      <path d={KERNEL} className={chaff ? "grain-chaff" : "grain-kernel"} strokeWidth={1.2} />
-      {!chaff && <path d={CREASE} className="grain-crease" fill="none" strokeWidth={0.9} />}
-    </svg>
-  );
-}
+export const GrainMark = ({ chaff, className }: { chaff?: boolean; className?: string }) => <span aria-hidden className={cx("grain-mark", className)} style={cell(chaff ? 13 : 1)} />;
 
 /** The same outcomes as numbers, for anyone who prefers them. */
 export function GrainTable({ values, format, what }: { values: number[]; format: (v: number) => string; what: string }) {
@@ -160,7 +138,7 @@ export function GrainTable({ values, format, what }: { values: number[]; format:
         <caption className="sr-only">{what}</caption>
         <tbody>
           {rows.map(([k, v]) => (
-            <tr key={k} className="border-b border-line last:border-0"><th scope="row" className="py-1.5 pr-4 text-left font-normal text-soft">{k}</th><td className="py-1.5 text-right font-[650] tabular-nums">{v}</td></tr>
+            <tr key={k} className="border-b border-line last:border-0"><th scope="row" className="py-1.5 pr-4 text-left font-normal text-soft">{k}</th><td className="py-1.5 text-right font-[650]">{v}</td></tr>
           ))}
         </tbody>
       </table>

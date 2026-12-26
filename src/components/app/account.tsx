@@ -10,8 +10,8 @@ import { today as localDay } from "@/lib/workspace";
 export function Account() {
   const { me, failed } = useMe();
   return (
-    <section id="account" aria-labelledby="s-acc" className="panel p-5 sm:p-8">
-      <h2 id="s-acc" className="type-head">Account</h2>
+    <section id="account" aria-labelledby="s-acc" className="ledger">
+      <h2 id="s-acc" className="type-title mb-3">Account</h2>
       {!me ? <p className="mt-1 text-soft">{failed ? "Could not reach the server. Your work is still saved in this browser." : "Checking…"}</p>
         : !me.cloud ? <p className="measure mt-1 text-soft">This copy of Thresh runs without accounts. Everything you enter stays in this browser and is never sent anywhere, unless you use the built-in writer.</p>
           : me.down ? <Note kind="warn" className="mt-3">Accounts are not answering right now. Your work is still saved in this browser and will sync later.</Note>
@@ -69,7 +69,7 @@ function SignIn({ canReset }: { canReset: boolean }) {
           </Field>
         )}
         {mode === "up" && others && (
-          <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--blue)]" checked={bring} onChange={(e) => setBring(e.target.checked)} /><span>Copy the businesses on this screen into the new account. Only do this if they are yours.</span></label>
+          <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--act)]" checked={bring} onChange={(e) => setBring(e.target.checked)} /><span>Copy the businesses on this screen into the new account. Only do this if they are yours.</span></label>
         )}
       </div>
       {error && <p role="alert" className="mt-4 font-[600] text-bad">{error}</p>}

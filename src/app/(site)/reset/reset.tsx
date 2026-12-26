@@ -13,7 +13,7 @@ export function Reset() {
   if (state === "done") return <div className="mt-4"><p className="mb-6">Your password is changed, and every other device has been signed out.</p><ButtonLink href="/app/settings#account">Sign in</ButtonLink></div>;
   if (!token || params.get("error")) return <div className="mt-4"><Note kind="bad" className="mb-6">This link has expired or was already used.</Note><ButtonLink href="/app/settings#account">Ask for a new one</ButtonLink></div>;
   return (
-    <form noValidate className="panel mt-6 p-6" onSubmit={async (e) => {
+    <form noValidate className="mt-8" onSubmit={async (e) => {
       e.preventDefault();
       if (password.length < 10) return setError("Use at least 10 characters.");
       setState("busy");

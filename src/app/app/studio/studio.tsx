@@ -21,14 +21,14 @@ export function Studio() {
   return (
     <>
       <PageHead title="Studio">Write it to fit. Limits are the platforms&apos; own, and claims you may have to prove get flagged.</PageHead>
-      <nav aria-label="Formats" className="mb-7 flex flex-wrap gap-2">
+      <nav aria-label="Formats" className="full field-wait -mt-8 mb-10 pb-8 sm:-mt-12"><div className="-ml-1 flex flex-wrap gap-2">
         {list.map((f) => (
           <button key={f.id} type="button" aria-pressed={f.id === format.id} onClick={() => router.replace(`/app/studio?format=${f.id}`, { scroll: false })}
-            className={cx("rounded-ctl px-3.5 py-2 font-[620]", f.id === format.id ? "bg-ink text-panel" : "bg-panel hover:bg-inset")}>
+            className={cx("rounded-full px-5 py-2.5 font-[700] transition-colors duration-200", f.id === format.id ? "bg-ink text-page" : "bg-inset hover:bg-warn-bg")}>
             {f.name}{w.copy[f.id] && Object.values(w.copy[f.id].fields).flat().some((t) => t.trim()) && <span aria-label="started" className="ml-2 inline-block size-2 rounded-full bg-wheat align-middle" />}
           </button>
         ))}
-      </nav>
+      </div></nav>
       <Editor key={`${w.id}-${format.id}`} format={format} />
     </>
   );
@@ -78,9 +78,9 @@ function Editor({ format }: { format: FormatDef }) {
   }
 
   return (
-    <div className="grid items-start gap-8 xl:grid-cols-[1fr_24rem]">
-      <div className="space-y-8">
-        <section aria-label="Brief" className="panel p-5 sm:p-7">
+    <div className="grid items-start gap-12 xl:grid-cols-[1fr_27rem]">
+      <div className="space-y-12">
+        <section aria-label="Brief" className="border-b-2 border-ink pb-10">
           <Field label="What should the reader do?" help="One action. Call, wishlist, order, reply.">
             {(p) => <Input {...p} maxLength={300} value={saved.goal} onChange={(e) => put(() => ({ goal: e.target.value }))} />}
           </Field>
@@ -102,8 +102,8 @@ function Editor({ format }: { format: FormatDef }) {
           <ul className="measure mt-2 list-disc space-y-1.5 pl-5">{format.rules.map((r) => <li key={r}>{r}</li>)}</ul>
         </section>
       </div>
-      <aside aria-label="Preview" className="xl:sticky xl:top-8">
-        <h2 className="type-sub mb-2">Roughly how it looks</h2>
+      <aside aria-label="Preview" className="field-go p-6 sm:p-8 xl:sticky xl:top-24">
+        <h2 className="type-head mb-4 text-title">Roughly how it looks</h2>
         <Preview format={format} fields={saved.fields} name={w.name} site={w.site} />
         <div className="mt-4 flex flex-wrap gap-2">
           <CopyButton label="Copy everything" disabled={!written} text={() => format.fields.map((f) => {
@@ -139,7 +139,7 @@ function FieldEditor({ field, format, values, onChange }: { field: FieldDef; for
             <div key={i}>
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">{field.multiline || field.max > 60 ? <Textarea rows={field.max > 500 ? 8 : field.multiline ? 3 : 2} {...props} /> : <Input {...props} />}</div>
-                <span id={`${id}-n`} className={cx("type-small w-16 shrink-0 pt-2.5 text-right tabular-nums", over ? "font-[700] text-bad" : "text-soft")}>{n}<span aria-hidden>/</span><span className="sr-only"> of </span>{field.max}</span>
+                <span id={`${id}-n`} className={cx("type-small w-16 shrink-0 pt-2.5 text-right", over ? "font-[700] text-bad" : "text-soft")}>{n}<span aria-hidden>/</span><span className="sr-only"> of </span>{field.max}</span>
               </div>
               {(issues.length > 0 || repeats.has(i)) && (
                 <ul className="type-small mt-1.5 space-y-1">

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHead } from "@/components/ui";
 import { GOOGLE_ALL, INDUSTRIES, META_LEADS_ALL } from "@/lib/data/industries";
 import { CONFIDENCE_LABEL, SOURCE_LIST } from "@/lib/data/sources";
 
@@ -13,17 +14,16 @@ const rate = (n: number | undefined) => (n === undefined ? "–" : `${n.toFixed(
 export default function Page() {
   const rows = [{ id: "all", name: "All industries", google: GOOGLE_ALL, metaLeads: META_LEADS_ALL }, ...INDUSTRIES];
   return (
-    <div className="wrap pt-8 sm:pt-14">
-      <h1 className="type-title max-w-[22ch]">The figures we start from, and how far to trust them</h1>
-      <p className="measure mt-4 text-[1.0625rem] text-soft">Use these when you have nothing of your own. They come from US advertisers who mostly pay professionals, so a first campaign usually does worse.</p>
+    <>
+      <PageHead title={<>The figures we start from, and how far to trust them</>} field="wait">Use these when you have nothing of your own. They come from US advertisers who mostly pay professionals, so a first campaign usually does worse.</PageHead>
       <section aria-labelledby="ind" className="mt-10">
-        <h2 id="ind" className="type-head">Ads by industry, in US dollars</h2>
+        <h2 id="ind" className="type-title">Ads by industry, in US dollars</h2>
         <p className="text-soft">A lead is a call, form or message. A dash means the report had too few campaigns.</p>
-        <div className="panel relative mt-4 overflow-x-auto px-5 py-2 sm:px-7" tabIndex={0} role="region" aria-label="Ads by industry">
-          <table className="w-full min-w-[46rem] tabular-nums">
+        <div className="relative mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Ads by industry">
+          <table className="w-full min-w-[46rem]">
             <thead>
               <tr className="text-right"><td /><th scope="colgroup" colSpan={3} className="pt-3 font-[700]">Google search ads</th><th scope="colgroup" colSpan={3} className="pt-3 font-[700]">Facebook and Instagram lead ads</th></tr>
-              <tr className="type-small border-b border-edge text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Industry</th>{["Click", "Clicks that enquire", "Lead", "Click", "Clicks that enquire", "Lead"].map((h, i) => <th key={i} scope="col" className="w-24 pl-3 font-[600]">{h}</th>)}</tr>
+              <tr className="type-small border-b-2 border-ink text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Industry</th>{["Click", "Clicks that enquire", "Lead", "Click", "Clicks that enquire", "Lead"].map((h, i) => <th key={i} scope="col" className="w-24 pl-3 font-[600]">{h}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((r) => (
@@ -39,7 +39,7 @@ export default function Page() {
       </section>
       <section aria-labelledby="src" className="mt-14">
         <h2 id="src" className="type-title">Every source</h2>
-        <ul className="mt-4 divide-y divide-line border-y border-line">
+        <ul className="mt-4 divide-y divide-line border-b border-line border-t-2 border-t-ink">
           {SOURCE_LIST.filter((s) => s.id !== "you").map((s) => (
             <li key={s.id} className="grid gap-x-10 gap-y-2 py-5 md:grid-cols-[1.1fr_1.6fr]">
               <div>
@@ -51,6 +51,6 @@ export default function Page() {
           ))}
         </ul>
       </section>
-    </div>
+    </>
   );
 }

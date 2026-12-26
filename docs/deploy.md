@@ -21,7 +21,7 @@ Sign-in works at one address: `NEXT_PUBLIC_SITE_URL`, or `BETTER_AUTH_URL` if yo
 
 Turn on [AI Gateway](https://vercel.com/docs/ai-gateway) and add credit. Then set `AI_ENABLED=1` on Vercel, or `AI_GATEWAY_API_KEY` anywhere else.
 
-You pay for every request. By default each account gets 60 a day and the whole site 1,000 a day. Change them with `AI_DAILY_PER_PERSON` and `AI_DAILY_TOTAL` (0 switches it off), and set a budget in the gateway too. Accounts under three days old share half of the site total, so someone opening accounts in bulk cannot use up the whole day. Visitors without an account cannot use AI unless you set `ALLOW_GUEST_AI=1`. If you do, set up accounts as well: without a database the limits are counted per server, not across all of them.
+You pay for every request. By default each account gets 60 a day and the whole site 1,000 a day. Change them with `AI_DAILY_PER_PERSON` and `AI_DAILY_TOTAL` (0 switches it off), and set a budget in the gateway too. Accounts under three days old share half of the site total, so someone opening accounts in bulk cannot use up the whole day. Visitors without an account cannot use AI unless you set `ALLOW_GUEST_AI=1`. If you do, set up a database as well: without a database the limits are counted per server, not across all of them.
 
 ## Hosting somewhere else
 

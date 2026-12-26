@@ -22,9 +22,9 @@ export function VerdictHistory({ bet, w }: { bet: Bet; w: Workspace }) {
   const y = (p: number) => H - p * H;
   const at = hover === null ? null : points[hover];
   return (
-    <section aria-labelledby="history" className="mt-12">
-      <h2 id="history" className="type-head">How the odds moved</h2>
-      <p className="mt-1 text-soft">Chance that this bet is within your limit. Above 90% it can scale, below 10% it should stop.</p>
+    <section aria-labelledby="history" className="mt-16">
+      <h2 id="history" className="type-title">How the odds moved</h2>
+      <p className="mt-3 text-soft">Chance that this bet is within your limit. Above 90% it can scale, below 10% it should stop.</p>
       <div className="mt-6 grid grid-cols-[1fr_3.5rem] gap-3">
         <div className="relative" style={{ height: H }}
           onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))))); }}
@@ -33,13 +33,13 @@ export function VerdictHistory({ bet, w }: { bet: Bet; w: Workspace }) {
             aria-label={`The chance went from ${percent(points[0].p, 0)} on ${shortDate(points[0].date)} to ${percent(points.at(-1)!.p, 0)} on ${shortDate(points.at(-1)!.date)}.`}>
             <rect x={0} width={100} y={0} height={H * 0.1} className="fill-good-bg" /><rect x={0} width={100} y={H * 0.9} height={H * 0.1} className="fill-bad-bg" />
             <line x1={0} x2={100} y1={H / 2} y2={H / 2} className="stroke-line" vectorEffect="non-scaling-stroke" />
-            <polyline points={points.map((p, i) => `${x(i)},${y(p.p)}`).join(" ")} className="fill-none stroke-blue" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            <polyline points={points.map((p, i) => `${x(i)},${y(p.p)}`).join(" ")} className="fill-none stroke-act" strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           </svg>
           {points.map((p, i) => (i === points.length - 1 || i === hover) && (
-            <span key={p.date} aria-hidden className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue ring-2 ring-sky" style={{ left: `${x(i)}%`, top: y(p.p) }} />
+            <span key={p.date} aria-hidden className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-act ring-3 ring-page" style={{ left: `${x(i)}%`, top: y(p.p) }} />
           ))}
           {at && hover !== null && (
-            <div className="type-small pointer-events-none absolute -top-9 w-max -translate-x-1/2 rounded-ctl bg-ink px-3 py-1 text-panel" style={{ left: `clamp(4rem, ${x(hover)}%, calc(100% - 4rem))` }}>
+            <div className="type-small pointer-events-none absolute -top-9 w-max -translate-x-1/2 rounded-ctl bg-ink px-3 py-1 text-page" style={{ left: `clamp(4rem, ${x(hover)}%, calc(100% - 4rem))` }}>
               <strong>{percent(at.p, 0)}</strong> on {shortDate(at.date)}
             </div>
           )}
