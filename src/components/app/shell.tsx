@@ -98,7 +98,7 @@ function TopNav({ path }: { path: string }) {
     return () => o.disconnect();
   }, [path]);
   return (
-    <nav ref={nav} aria-label="App" className="relative hidden items-center xl:flex">
+    <nav ref={nav} aria-label="App" className="relative hidden items-center min-[88rem]:flex">
       {pill && <span aria-hidden className="absolute inset-y-0 left-0 rounded-full bg-act transition-[transform,width] duration-500 ease-spring" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
       {NAV.map((n) => {
         const on = isOn(path, n.href);
@@ -133,11 +133,11 @@ export function Shell({ children }: { children: ReactNode }) {
           {ready && has && (
             <>
               <TopNav path={path} />
-              <nav aria-label="App" className="hidden items-center gap-1 lg:flex xl:hidden">
+              <nav aria-label="App" className="hidden items-center gap-1 lg:flex min-[88rem]:hidden">
                 {narrow.map((n) => <Link key={n.href} href={n.href} aria-current={isOn(path, n.href) ? "page" : undefined} className={cx("rounded-full px-4 py-2 font-[650]", isOn(path, n.href) ? "bg-act text-on-act" : "hover:text-title")}>{n.label}</Link>)}
                 <button type="button" onClick={() => setMore(true)} className={cx("rounded-full px-4 py-2 font-[650]", tools.some((n) => isOn(path, n.href)) ? "bg-act text-on-act" : "hover:text-title")}>More tools</button>
               </nav>
-              <div className="w-56 min-w-0 max-lg:w-[min(13rem,50vw)] xl:w-44 2xl:w-60"><Switcher /></div>
+              <div className="w-56 min-w-0 max-lg:w-[min(13rem,50vw)] min-[88rem]:w-44 min-[100rem]:w-60"><Switcher /></div>
             </>
           )}
         </div>

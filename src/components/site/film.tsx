@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ButtonLink } from "@/components/ui";
 import { money } from "@/lib/format";
-import { buildScene, clamp, mix, poseAt, smooth, span, type Scene } from "./film-scene";
+import { buildScene, clamp, isTall, mix, poseAt, smooth, span, type Box, type Scene } from "./film-scene";
 
 type Pic = HTMLImageElement | HTMLCanvasElement;
 /** The close-ups were lit once with their shadows apart, so a grain can lift off its own shadow. */
@@ -45,7 +45,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
   useEffect(() => {
     const box = stage.current!, cv = canvas.current!, ctx = cv.getContext("2d")!;
     const el = Object.fromEntries([...box.querySelectorAll<HTMLElement>("[data-w]")].map((n) => [n.dataset.w!, n]));
-    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const still = matchMedia("(prefers-reduced-motion: reduce), (max-height: 33.99rem)");
     const art: Art = { hero: [], tumble: { gold: [], chaff: [] }, blot: blot() };
     let W = 0, H = 0, dpr = 1, scene: Scene | null = null, shown = -1, raf = 0, near = true, born = 0, dead = false;
     const pointer = { x: -1e4, y: -1e4 }, raised = [0, 0, 0, 0, 0, 0];
@@ -62,7 +62,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.imageSmoothingQuality = "high";
-      const set = W < 760 ? HEROES_TALL : HEROES;
+      const set = isTall(W, H) ? HEROES_TALL : HEROES;
       const all = scene.grains.map((g) => ({ g, a: poseAt(scene!, g, p) }));
       const falling = (k: number) => (still.matches || born === 0 ? 0 : 1 - span(now, born + k * 85, born + k * 85 + 760));
       const off = (x: number, y: number, r: number) => x < -r || y < -r || x > W + r || y > H + r;
@@ -88,7 +88,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
       all.sort((m, n) => (m.a.air > 0 ? 1 : 0) - (n.a.air > 0 ? 1 : 0) || (m.a.stage === 2 && n.a.stage === 2 ? m.g.row - n.g.row || n.g.col - m.g.col : n.a.y - m.a.y));
       for (const { g, a } of all) {
         if (off(a.x, a.y, a.size * 1.2)) continue;
-        const edge = a.air > 0 ? Math.min(1, a.t / 0.08, (1 - a.t) / 0.08) : 0;
+        const edge = a.air > 0 ? Math.min(1, a.t / 0.025, (1 - a.t) / 0.025) : 0;
         const heading = ((g.look % (g.gold ? 12 : 8)) / (g.gold ? 12 : 8)) * Math.PI * 2;
         const lying = (stage: 0 | 1 | 2, alpha: number) => {
           if (alpha <= 0) return;
@@ -160,21 +160,34 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
     }
     const ask = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
 
-    function measure() {
+    /** Each line of the headline and of the text under it, so no grain is put on top of them. */
+    function lines() {
+      const at = box.getBoundingClientRect(), out: Box[] = [];
+      for (const n of [el.title, ...el.lead.children] as HTMLElement[]) {
+        const range = document.createRange(); range.selectNodeContents(n);
+        for (const q of range.getClientRects()) if (q.width > 1 && q.height > 1) { const trim = n === el.title ? q.height * 0.12 : 0; out.push({ x: q.left - at.left, y: q.top - at.top + trim, w: q.width, h: q.height - trim * 2 }); }
+      }
+      return out;
+    }
+
+    function measure(again = false) {
       const r = box.getBoundingClientRect();
-      if (r.width === W && Math.abs(r.height - H) < 2) return;
+      if (!again && r.width === W && Math.abs(r.height - H) < 2) return;
       // A phone hides its address bar while you scroll. That is not a new stage.
       if (W && r.width === W && Math.abs(r.height - H) < 120 && W < 760) return;
       W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = `${W}px`; cv.style.height = `${H}px`;
-      scene = buildScene(values, -spend, W, H);
+      el.title.style.transform = el.lead.style.transform = "none";
+      scene = buildScene(values, -spend, W, H, lines());
+      shown = -1;
       ask();
     }
     measure();
     words(target());
+    void document.fonts.ready.then(() => { if (!dead) measure(true); });
 
     // Only the opening shot is needed first. The rest arrives behind it.
-    const small = W * dpr < 1500, set = W < 760 ? HEROES_TALL : HEROES;
+    const small = W * dpr < 1500, set = isTall(W, H) ? HEROES_TALL : HEROES;
     const get = (name: string, steps: number) => load(`/grain/${name}.webp`).then((i) => ladder(i, steps));
     const opening = Promise.allSettled(set.map(async ({ g }, k) => {
       const [body, shade] = await Promise.all([get(`hero-${g}${small ? "-s" : ""}`, 4), get(`hero-${g}-shade`, 3)]);
@@ -194,7 +207,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
 
     const seen = new IntersectionObserver(([x]) => { near = x.isIntersecting; if (near) ask(); }, { rootMargin: "20%" });
     seen.observe(root.current!);
-    const sized = new ResizeObserver(measure); sized.observe(box);
+    const sized = new ResizeObserver(() => measure()); sized.observe(box);
     const move = (e: PointerEvent) => { if (e.pointerType !== "mouse") return; const r = box.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; if (shown < 0.05) ask(); };
     addEventListener("scroll", ask, { passive: true }); box.addEventListener("pointermove", move); still.addEventListener("change", ask);
     return () => { dead = true; cancelAnimationFrame(raf); seen.disconnect(); sized.disconnect(); removeEventListener("scroll", ask); box.removeEventListener("pointermove", move); still.removeEventListener("change", ask); };

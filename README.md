@@ -47,6 +47,8 @@ TEST_DATABASE_URL=postgres://... npm run e2e
 - `src/lib/data`: benchmarks and their sources. Every figure points at a source.
 - `src/lib/store.ts`, `sync.ts`, `merge.ts`: saved work in the browser, and keeping it in step with an account.
 - `src/server`: accounts, database, AI and rate limits.
+- `src/components/site/film-scene.ts`, `film.tsx`: the opening film. Every position is worked out from the scroll alone, so it also runs backwards.
+- `src/app/globals.css`: colours, type and layout. `tools/grain` makes the pictures.
 - `src/app/(site)`: public pages. `src/app/app`: the app itself.
 - `tests/unit/simulate.ts`: the simulator behind the error rates on "How it decides". If the verdict rule changes, those tests fail until the published rates are updated.
 

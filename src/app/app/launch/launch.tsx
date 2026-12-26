@@ -25,6 +25,7 @@ const inRange = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2020-01-01
 function DateField({ label, value, onChange }: { label: string; value?: string; onChange: (d: string | undefined) => void }) {
   const box = useRef<HTMLInputElement>(null);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const typed = useRef(0);
   const [error, setError] = useState<string | null>(null);
   // The browser owns the text while someone types. Half a date, or a year on its way to 2027, is never saved.
   useEffect(() => { const el = box.current; if (el && document.activeElement !== el && el.value !== (value ?? "")) el.value = value ?? ""; }, [value]);
@@ -41,7 +42,10 @@ function DateField({ label, value, onChange }: { label: string; value?: string; 
   return (
     <Field label={label} className="w-56" error={error}>
       {(p) => <Input {...p} ref={box} type="date" min="2020-01-01" max="2099-12-31" defaultValue={value ?? ""}
-        onChange={() => { setError(null); clearTimeout(wait.current); wait.current = setTimeout(() => settle(false), 900); }} onBlur={() => settle(true)} />}
+        onKeyDown={() => { typed.current = Date.now(); }}
+        // A date picked from the calendar is final. One being typed is given a moment.
+        onChange={() => { setError(null); clearTimeout(wait.current); if (Date.now() - typed.current > 900) settle(false); else wait.current = setTimeout(() => settle(false), 900); }}
+        onBlur={() => { typed.current = 0; settle(true); }} />}
     </Field>
   );
 }

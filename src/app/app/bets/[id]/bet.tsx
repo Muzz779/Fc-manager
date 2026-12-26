@@ -209,18 +209,18 @@ function EntryTable({ bet }: { bet: Bet }) {
   if (!rows.length) return null;
   return (
     <div className="relative mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Logged results">
-      <table className="w-full min-w-[30rem]">
+      <table className="w-full sm:min-w-[30rem] [&_td]:pl-2 [&_th]:pl-2 [&_tr>:first-child]:pl-0">
         <thead>
           <tr className="type-small border-b-2 border-ink text-right">
             <th scope="col" className="py-2 text-left font-[600]">Date</th><th scope="col" className="font-[600]">Spent</th>{hours && <th scope="col" className="font-[600]">Hours</th>}
-            <th scope="col" className="font-[600]">Clicks</th><th scope="col" className="font-[600]">{model.event.many.charAt(0).toUpperCase() + model.event.many.slice(1)}</th><th className="no-print w-24"><span className="sr-only">Remove</span></th>
+            <th scope="col" className="font-[600]">Clicks</th><th scope="col" className="font-[600]">{model.event.many.charAt(0).toUpperCase() + model.event.many.slice(1)}</th><th className="no-print sm:w-24"><span className="sr-only">Remove</span></th>
           </tr>
         </thead>
         <tbody>
           {shown.map((e) => (
             <tr key={e.id} className="border-b border-line text-right">
               <th scope="row" className="py-2 text-left font-[600]">{shortDate(e.date, true)}</th><td>{m(e.cost)}</td>{hours && <td>{number(e.hours)}</td>}<td>{number(e.clicks)}</td><td>{number(e.conversions)}</td>
-              <td className="no-print"><button type="button" className="type-small px-2 py-1.5 text-act hover:underline" aria-label={`Remove ${shortDate(e.date)}`} onClick={() => {
+              <td className="no-print"><button type="button" className="type-small py-2 pl-1 text-act sm:px-2 hover:underline" aria-label={`Remove ${shortDate(e.date)}`} onClick={() => {
                 patchBet(bet.id, (b) => ({ entries: b.entries.filter((x) => x.id !== e.id) }));
                 toast(`Removed ${shortDate(e.date)}`, { label: "Undo", run: () => patchBet(bet.id, (b) => ({ entries: byDate([...b.entries.filter((x) => x.id !== e.id), e]) }), w.id) });
               }}>Remove</button></td>

@@ -129,7 +129,7 @@ export function Choice<T extends string>({ legend, value, options, onChange, hid
         {options.map((o) => (
           <label key={o.id} className="relative">
             <input type="radio" name={name} checked={value === o.id} onChange={() => onChange(o.id)} className="peer absolute inset-0 opacity-0" />
-            <span className="block rounded-full px-4 py-2 text-[0.95rem] font-[650] text-soft transition-colors duration-200 peer-checked:bg-ink peer-checked:text-page peer-hover:not-peer-checked:text-ink peer-focus-visible:outline-3 peer-focus-visible:outline-act">
+            <span className="block rounded-full px-3 py-2 text-[0.9rem] sm:px-4 sm:text-[0.95rem] font-[650] text-soft transition-colors duration-200 peer-checked:bg-ink peer-checked:text-page peer-hover:not-peer-checked:text-ink peer-focus-visible:outline-3 peer-focus-visible:outline-act">
               {o.label}
             </span>
           </label>

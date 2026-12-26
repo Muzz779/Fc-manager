@@ -30,6 +30,8 @@ test("a new bet starts from the business that is open", async ({ page, isMobile 
   await page.locator("main").locator(`a[href^="/app/bets/new"]`).first().click();
   await page.getByLabel("What exactly are you testing?").fill("Typed for the game");
   await page.locator("select").first().selectOption("example-plumber");
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto("/app/bets/new");
   await expect(page.getByLabel("What exactly are you testing?")).toHaveValue("");
   await expect(page.getByLabel(/Most one enquiry may cost/)).toBeVisible();
 });

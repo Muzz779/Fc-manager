@@ -21,10 +21,10 @@ export function Studio() {
   return (
     <>
       <PageHead title="Studio">Write it to fit. Limits are the platforms&apos; own, and claims you may have to prove get flagged.</PageHead>
-      <nav aria-label="Formats" className="full field-wait -mt-8 mb-10 pb-8 sm:-mt-12"><div className="-ml-1 flex flex-wrap gap-2">
+      <nav aria-label="Formats" className="full field-wait -mt-8 mb-10 pb-8 sm:-mt-12"><div className="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:-ml-1 sm:flex-wrap sm:px-0">
         {list.map((f) => (
           <button key={f.id} type="button" aria-pressed={f.id === format.id} onClick={() => router.replace(`/app/studio?format=${f.id}`, { scroll: false })}
-            className={cx("rounded-full px-5 py-2.5 font-[700] transition-colors duration-200", f.id === format.id ? "bg-ink text-page" : "bg-inset hover:bg-warn-bg")}>
+            className={cx("shrink-0 rounded-full px-5 py-2.5 font-[700] transition-colors duration-200", f.id === format.id ? "bg-ink text-page" : "bg-inset hover:bg-warn-bg")}>
             {f.name}{w.copy[f.id] && Object.values(w.copy[f.id].fields).flat().some((t) => t.trim()) && <span aria-label="started" className="ml-2 inline-block size-2 rounded-full bg-wheat align-middle" />}
           </button>
         ))}

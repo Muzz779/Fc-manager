@@ -43,8 +43,10 @@ function useWidth(fallback: number) {
 export function Grains({ values, mark, markLabel, good, floor, format, summary, goodLabel, badLabel, mini, pour, height, className }: GrainsProps) {
   const [box, width] = useWidth(mini ? 160 : 640);
   const [hover, setHover] = useState<number | null>(null);
-  const H = height ?? (mini ? 56 : 300);
-  const { laid, size, pitch, cols, rise } = useMemo(() => fitGrains(values, mark, floor, width, H, mini), [values, mark, floor, width, H, mini]);
+  const room = height ?? (mini ? 56 : 300);
+  const { laid, size, pitch, cols, rise, tall } = useMemo(() => fitGrains(values, mark, floor, width, room, mini), [values, mark, floor, width, room, mini]);
+  // On a phone the grains get smaller, so the plot does too. An empty half tells nobody anything.
+  const H = mini ? room : Math.min(room, Math.max(180, Math.ceil(tall * rise + size * 1.4)));
   // A heap further down the page waits until someone can see it land.
   useEffect(() => {
     const el = box.current;

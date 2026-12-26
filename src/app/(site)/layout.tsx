@@ -20,7 +20,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         </div>
       </header>
       <main id="main" className="rows">{children}</main>
-      <footer className="full field-dusk pb-10 pt-14">
+      <footer className="full field-dusk overflow-clip pb-10 pt-14">
         <div className="flex flex-col justify-between gap-10 sm:flex-row">
           <p className="max-w-[26ch] text-[1.2rem] font-[650]">Forecasts are ranges, not promises. You decide what to spend.</p>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-x-14 gap-y-1 font-[600]">
@@ -29,7 +29,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             ))}
           </nav>
         </div>
-        <p aria-hidden className="mt-12 select-none text-[clamp(7rem,33vw,36rem)] font-[900] leading-[0.72] tracking-[-0.04em] text-title [font-stretch:75%]">Thresh</p>
+        <p aria-hidden className="mt-12 select-none text-[min(36vw,34.5rem)] font-[900] leading-[0.76] tracking-[-0.012em] text-title [font-stretch:75%]">Thresh</p>
       </footer>
     </>
   );

@@ -37,7 +37,7 @@ export default function Page() {
         </div>
         <p className="type-small measure mt-3 text-soft">Dividing the click price by the enquiry rate will not give the lead price. Each column is a separate median or average in the original reports.</p>
       </section>
-      <section aria-labelledby="src" className="mt-14">
+      <section aria-labelledby="src" className="mt-20 pb-24">
         <h2 id="src" className="type-title">Every source</h2>
         <ul className="mt-4 divide-y divide-line border-b border-line border-t-2 border-t-ink">
           {SOURCE_LIST.filter((s) => s.id !== "you").map((s) => (

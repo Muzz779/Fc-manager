@@ -26,7 +26,7 @@ export default function Page() {
     <>
       <PageHead title={<>How it decides, and how often it is wrong</>} field="wait">A tool that tells you where to put your money should show its working. This page is generated from the same code the app runs on.</PageHead>
 
-      <section aria-labelledby="wrong" className="mt-12">
+      <section aria-labelledby="wrong" className="ledger">
         <h2 id="wrong" className="type-title">How often it is wrong</h2>
         <p className="measure mt-3 text-soft">We simulated 5,000 campaigns for each row, where we knew the true cost and the rule did not. It checked the results every day for 28 days, with a budget of ten times the limit.</p>
         <div className="mt-8">
@@ -57,7 +57,7 @@ export default function Page() {
         </div>
       </section>
 
-      <section aria-labelledby="verdict" className="mt-20">
+      <section aria-labelledby="verdict" className="ledger">
         <h2 id="verdict" className="type-title">The verdict on a bet</h2>
         <p className="measure mt-3 text-soft">You set the most one customer action may cost before you start. The rule then asks what the true cost probably is, given what you spent and what came back.</p>
         <dl className="mt-6 grid gap-x-12 gap-y-6 md:grid-cols-2">
@@ -65,14 +65,14 @@ export default function Page() {
             ["Scale it", `At least ${pct(SURE)} likely to be within your limit, with ${MIN_CONVERSIONS_TO_SCALE} or more results over ${MIN_DAYS_TO_SCALE} or more days. If the cap runs out sooner, it says “run it longer” instead.`],
             ["Stop", `At least ${pct(SURE)} likely to be over your limit, once you have spent ${STOP_FLOOR} times the limit. Work that costs hours also gets the weeks it needs before we call it.`],
             ["Keep running", "Not sure enough yet, and there is still room under your cap."],
-            ["Unclear", "The cap is used up without a sure answer. We do not round it up to a win."],
+            ["Unclear", "The cap is used up without a sure answer. We do not round it up to a win. If it was going well on too few results, it says to run it again with a bigger cap."],
           ].map(([t, d]) => <div key={t} className="border-t-2 border-ink pt-3"><dt className="type-head">{t}</dt><dd className="mt-1">{d}</dd></div>)}
         </dl>
         <p className="measure mt-6">Nobody can raise the limit once a bet is running. If you correct your numbers and a customer turns out to be worth less, by a fifth or more, the limit comes down, and the bet says so. Smaller corrections leave it alone.</p>
         <p className="measure mt-3">Verdicts use only your own results. Industry figures shape forecasts, but they are never allowed to end your bet.</p>
       </section>
 
-      <section aria-labelledby="forecast" className="mt-20">
+      <section aria-labelledby="forecast" className="ledger">
         <h2 id="forecast" className="type-title">The 50 grains</h2>
         <div className="measure mt-3 space-y-3">
           <p>Each number in your business gets a low, middle and high value. If you measured it, the range is narrow. If you guessed, it is wide. If you skipped it, we use a <Link href="/benchmarks" className="link">published figure</Link> with a wide range.</p>
@@ -81,7 +81,7 @@ export default function Page() {
         </div>
       </section>
 
-      <section aria-labelledby="compare" className="mt-20">
+      <section aria-labelledby="compare" className="ledger">
         <h2 id="compare" className="type-title">Comparing two versions</h2>
         <div className="measure mt-3 space-y-3">
           <p>We work out how many people need to see each version before a gap of a quarter would show. Once you have that many, it takes {pct(SPLIT_SURE)} certainty to name a winner. Before that it takes {(SPLIT_SURE_EARLY * 100).toFixed(1)}%, so only a very obvious gap counts early.</p>
@@ -89,7 +89,7 @@ export default function Page() {
         </div>
       </section>
 
-      <section aria-labelledby="judgement" className="mt-20">
+      <section aria-labelledby="judgement" className="ledger">
         <h2 id="judgement" className="type-title">Where we used our own judgement</h2>
         <p className="measure mt-3 text-soft">Some things have no public figure we trust. These are ours, and you should know which they are.</p>
         <h3 className="type-head mt-7">People from ads buy less often than your usual visitors</h3>
@@ -111,7 +111,7 @@ export default function Page() {
         </ul>
       </section>
 
-      <section aria-labelledby="cannot" className="mt-20">
+      <section aria-labelledby="cannot" className="ledger">
         <h2 id="cannot" className="type-title">What it cannot see</h2>
         <ul className="measure mt-4 list-disc space-y-2 pl-5">
           <li>Sales your tracking missed, such as someone who saw the ad and phoned a week later.</li>

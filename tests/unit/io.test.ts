@@ -123,3 +123,21 @@ describe("copy checks", () => {
     expect(p).not.toContain("Never say:");
   });
 });
+
+describe("figures and dates from outside the US", () => {
+  it("reads a leading zero as a decimal, and percentages with a comma", () => {
+    expect(readNumber("0,075")).toBe(0.075);
+    expect(readNumber("2,125", true)).toBe(2.125);
+    expect(readNumber("2,125")).toBe(2125);
+    expect(readNumber("1,250,000")).toBe(1250000);
+  });
+  it("reads dotted dates day first without asking", () => {
+    const r = ok(readCsv("Tag;Ausgegebener Betrag (EUR);Link-Klicks;Ergebnisse\n03.04.2026;12,50;40;2\n"));
+    expect(r.rows[0]).toEqual({ date: "2026-04-03", cost: 12.5, clicks: 40, conversions: 2 });
+    expect(r.ambiguousDates).toBe(false);
+  });
+  it("reads a LinkedIn export", () => {
+    const r = ok(readCsv("Start Date (in UTC),Total Spent,Clicks,Conversions\n12/14/2026,30.10,12,1\n"));
+    expect(r.rows[0]).toEqual({ date: "2026-12-14", cost: 30.1, clicks: 12, conversions: 1 });
+  });
+});

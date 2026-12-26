@@ -7,15 +7,17 @@ import { CELL, fitGrains } from "@/lib/grain-layout";
 export interface Spot { x: number; y: number; size: number; heading: number }
 export interface Grain { gold: boolean; heap: Spot; sorted: Spot; stack: Spot; hero: number; go: number; hop: number; look: number; col: number; row: number }
 export interface Scene { grains: Grain[]; focus: { x: number; y: number }; zoom: number; plot: { left: number; width: number; base: number; top: number; markX: number; lo: number; hi: number }; splitX: number }
-interface HeroSpot { x: number; y: number; gold: boolean }
+export interface Box { x: number; y: number; w: number; h: number }
+/** `lean` is the way the grain points in its picture, in degrees. */
+interface HeroSpot { x: number; y: number; gold: boolean; lean: number }
 
 /** As parts of the stage. The headline keeps the left on wide screens and the top on tall ones. */
 const HERO_WIDE: HeroSpot[] = [
-  { x: 0.8, y: 0.24, gold: true }, { x: 0.665, y: 0.78, gold: true }, { x: 0.99, y: 0.6, gold: true },
-  { x: 0.9, y: 0.985, gold: false }, { x: 1.03, y: 0.06, gold: false }, { x: 0.41, y: 1.07, gold: true },
+  { x: 0.8, y: 0.24, gold: true, lean: -22 }, { x: 0.665, y: 0.78, gold: true, lean: 33 }, { x: 0.99, y: 0.6, gold: true, lean: -68 },
+  { x: 0.9, y: 0.985, gold: false, lean: -22 }, { x: 1.03, y: 0.06, gold: false, lean: 40 }, { x: 0.41, y: 1.07, gold: true, lean: 50 },
 ];
 const HERO_TALL: HeroSpot[] = [
-  { x: 0.8, y: 0.66, gold: true }, { x: 0.24, y: 0.99, gold: true }, { x: 0.93, y: 0.95, gold: false }, { x: 1.02, y: 0.42, gold: true },
+  { x: 0.7, y: 0.56, gold: true, lean: -22 }, { x: 1.03, y: 0.985, gold: true, lean: 33 }, { x: 0.06, y: 0.63, gold: false, lean: -22 }, { x: 1.08, y: 0.27, gold: true, lean: 50 },
 ];
 
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -30,22 +32,44 @@ function seeded(seed: number) {
 }
 
 /** Drop `n` points in a box, as far apart as they will go, clear of anything already there. */
-function scatter(rand: () => number, n: number, box: [number, number, number, number], taken: { x: number; y: number; r: number }[], want: number) {
+function scatter(rand: () => number, n: number, box: [number, number, number, number], taken: { x: number; y: number; r: number }[], want: number, clear?: (x: number, y: number) => boolean) {
   const out: { x: number; y: number }[] = [];
   let gap = want;
   while (out.length < n) {
     let placed = false;
     for (let k = 0; k < 60 && !placed; k++) {
       const x = mix(box[0], box[2], rand()), y = mix(box[1], box[3], rand());
-      if (out.every((o) => Math.hypot(o.x - x, (o.y - y) * 1.15) > gap) && taken.every((o) => Math.hypot(o.x - x, o.y - y) > o.r)) { out.push({ x, y }); placed = true; }
+      // The opening shot shows six grains and the headline printed on the ground, and nothing else.
+      if ((!clear || clear(x, y)) && out.every((o) => Math.hypot(o.x - x, (o.y - y) * 1.15) > gap) && taken.every((o) => Math.hypot(o.x - x, o.y - y) > o.r)) { out.push({ x, y }); placed = true; }
     }
     if (!placed) gap *= 0.94;
   }
   return out;
 }
 
-export function buildScene(values: number[], floor: number, W: number, H: number): Scene {
-  const tall = W < 760;
+/** Does a grain of this size, lying here, cover any of the words? */
+export function covers(x: number, y: number, lean: number, size: number, words: Box[]) {
+  const a = (lean * Math.PI) / 180;
+  for (let k = -5; k <= 5; k++) {
+    const t = k / 5, px = x + Math.cos(a) * t * size * 0.5, py = y + Math.sin(a) * t * size * 0.5, r = size * (0.2 * Math.sqrt(1 - t * t) + 0.025);
+    if (words.some((b) => Math.hypot(px - clamp(px, b.x, b.x + b.w), py - clamp(py, b.y, b.y + b.h)) < r)) return true;
+  }
+  return false;
+}
+/** The nearest place to the one asked for where the words can still be read. */
+function beside(x: number, y: number, lean: number, size: number, words: Box[]) {
+  for (let r = 0; r < size * 2; r += 6) for (let k = 0; k < (r ? 24 : 1); k++) {
+    const a = (k / 24) * Math.PI * 2, nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r;
+    if (!covers(nx, ny, lean, size, words)) return { x: nx, y: ny };
+  }
+  return { x, y };
+}
+
+/** Phones, and tablets held upright. */
+export const isTall = (W: number, H: number) => W < 760 || W / H < 0.95;
+
+export function buildScene(values: number[], floor: number, W: number, H: number, words: Box[] = []): Scene {
+  const tall = isTall(W, H);
   const heroes = tall ? HERO_TALL : HERO_WIDE;
   const size = clamp(Math.sqrt((W * H) / 50) * 0.62, 40, 104);
   const heroSize = tall ? Math.min(W * 0.72, H * 0.42) : Math.min(W * 0.36, H * 0.62);
@@ -61,14 +85,12 @@ export function buildScene(values: number[], floor: number, W: number, H: number
   const heroOf = new Map<number, number>();
   heroes.forEach((h, k) => { const from = h.gold ? good : bad; const i = from[(k * 7 + 3) % from.length]; if (!taken.includes(i)) { taken.push(i); heroOf.set(i, k); } });
 
-  const close = heroes.map((h) => ({ x: focus.x + (h.x * W - focus.x) / zoom, y: focus.y + (h.y * H - focus.y) / zoom }));
+  const close = heroes.map((h) => { const at = beside(h.x * W, h.y * H, h.lean, heroSize, words); return { x: focus.x + (at.x - focus.x) / zoom, y: focus.y + (at.y - focus.y) / zoom }; });
   const shot = { x: focus.x + (W / 2 - focus.x) / zoom, y: focus.y + (H / 2 - focus.y) / zoom };
   const top = H * (tall ? 0.34 : 0.36), pad = size * 0.55;
   const rest = scatter(rand, n - heroOf.size, [pad, top, W - pad, H - size * 0.45], [
     ...close.map((c) => ({ ...c, r: size * 0.95 })),
-    // Clear of the headline, which is printed on the ground and shrinks with it.
-    ...[-0.36, -0.12, 0.12, 0.36].map((d) => ({ x: shot.x + (d * W) / zoom, y: shot.y, r: (H * 0.62) / zoom })),
-  ], size * 1.25);
+  ], size * 1.25, (x, y) => Math.abs(x - shot.x) > W / 2 / zoom + size * 0.75 || Math.abs(y - shot.y) > H / 2 / zoom + size * 0.75);
 
   const splitX = W * (tall ? 0.42 : 0.4);
   const sideBox = (gold: boolean): [number, number, number, number] => (gold ? [splitX + size * 0.75, top, W - pad, H - size * 0.5] : [pad, top, splitX - size * 0.75, H - size * 0.5]);

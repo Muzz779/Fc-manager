@@ -171,3 +171,54 @@ it("learns nothing odd from a channel with results", () => {
   expect(likelyCost(toBusiness(w), channelById("google-search"), known)).toBeGreaterThan(20);
   expect(likelyCost(toBusiness(w), channelById("google-search"), known)).toBeLessThan(40);
 });
+
+describe("what the third audit found", () => {
+  const firm = shop({ numbers: { price: own(1000), margin: own(0.6) } });
+  const one = (b: Partial<Bet>) => { const x = bet(b); return { x, w: { ...firm, bets: [x] } }; };
+
+  it("does not turn a winner away because its cap ran out early", () => {
+    const { x, w } = one({ cap: 100, targetCost: 100, entries: log(1, 100, 4) });
+    const v = judgeBet(x, w, DAY);
+    expect(v.probGood).toBeGreaterThan(0.9);
+    expect(v.kind).toBe("unclear");
+    expect(v.promising).toBe(true);
+    expect(nextSteps(w, planFor(w), DAY)[0].title).toContain("bigger cap");
+    // A middling result is still just unclear.
+    const dull = one({ cap: 100, targetCost: 100, entries: log(1, 100, 1) });
+    expect(judgeBet(dull.x, dull.w, DAY).promising).toBe(false);
+  });
+  it("remembers the limit an ended bet was judged by", () => {
+    const { x, w } = one({ status: "ended", outcome: "stop", endedOn: "2026-12-10", targetCost: 100, endedLimit: 40 });
+    expect(limitOf(x, w)).toBe(40);
+    expect(judgeBet(x, w, DAY).moved).toBe(true);
+  });
+  it("gives a channel another chance once a customer is worth more, or a new bet is running", () => {
+    const stop = bet({ status: "ended", outcome: "stop", endedOn: "2026-12-10", targetCost: 20, entries: log(5, 40, 1) });
+    const poor = shop({ numbers: { price: own(60), margin: own(0.5) }, bets: [stop] });
+    expect(stoppedChannels(poor).has("google-search")).toBe(true);
+    expect(stoppedChannels({ ...poor, numbers: { price: own(5000), margin: own(0.8) } }).has("google-search")).toBe(false);
+    expect(stoppedChannels({ ...poor, bets: [stop, bet({ id: "b2", start: "2026-12-12" })] }).has("google-search")).toBe(false);
+  });
+  it("leaves slow unpaid work in peace", () => {
+    const x = bet({ channel: "search-content", start: "2026-12-01", targetCost: 20, cap: 5000, entries: [{ id: "a", date: "2026-12-05", cost: 200, hours: 4, clicks: 0, conversions: 0 }] });
+    const w = { ...firm, bets: [x] };
+    expect(judgeBet(x, w, DAY).holdUp).toBe("time");
+    expect(nextSteps(w, planFor(w), DAY).some((s) => s.id === "log-b1")).toBe(false);
+  });
+  it("does not call a guess proven after a few dollars", () => {
+    const b = toBusiness(shop({ model: "store" }));
+    const guess = buildPlan(b, 5000, 5).paid.find((p) => p.guessed)!;
+    const after = (cost: number) => buildPlan(b, 5000, 5, { [guess.channel.id]: { conversions: 0, cost } }).paid.find((p) => p.channel.id === guess.channel.id)!;
+    expect(after(5).guessed).toBe(true);
+    expect(after(guess.targetCost * 4).guessed).toBe(false);
+  });
+  it("offers a cheaper test when the best one costs more than is left", () => {
+    const b = toBusiness(firm);
+    const plan = buildPlan(b, 5000, 5);
+    const cheaper = plan.paid.find((p) => p.testBudget < plan.testBudget && p.forecast.probProfit >= 0.25);
+    if (!cheaper) return;
+    const w = { ...firm, monthlyBudget: cheaper.testBudget + 1 };
+    expect(nextSteps(w, planFor(w), DAY)[0].href).toContain("channel=");
+    expect(nextSteps(w, planFor(w), DAY)[0].title).toMatch(/^Test /);
+  });
+});

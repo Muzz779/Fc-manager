@@ -65,7 +65,7 @@
   .field-go, .field-stop, .field-wait, .field-dusk { background: var(--ground); color: var(--ink); }
   .field-go {
     color-scheme: dark; --ground: #00694a; --page: var(--ground); --panel: #005a3f; --inset: #005a3f; --line: rgb(255 227 240 / 0.28); --edge: #a9d3c2;
-    --ink: #ffeaf4; --soft: #ffdcea; --title: #ffb8d8; --act: #ffb8d8; --act-deep: #ffd3e6; --on-act: #320823; --good: #ffeaf4; --bad: #ffd9cf; --bad-bg: #00482f; --warn: #ffeaf4; --warn-bg: #005a3f; --husk: #ffe0a3;
+    --ink: #ffeaf4; --soft: #ffdcea; --title: #ffc4df; --act: #ffc4df; --act-deep: #ffdaea; --on-act: #320823; --good: #ffeaf4; --bad: #ffd9cf; --bad-bg: #00482f; --warn: #ffeaf4; --warn-bg: #005a3f; --husk: #ffe0a3;
   }
   .field-stop {
     color-scheme: light; --ground: #ff5230; --page: var(--ground); --panel: #ff6d4f; --inset: #ff6d4f; --line: rgb(50 8 35 / 0.32); --edge: #320823;
@@ -83,12 +83,26 @@
   /* The opening film: one stage that stays put while the page scrolls past behind it. */
   .film { height: 620vh; }
   .film-stage { height: calc(100dvh - 4rem); min-height: 30rem; }
-  .film-title { font-size: min(clamp(3.4rem, 1.2rem + 9.4vw, 12rem), 15.2vh); max-width: 7.6em; will-change: transform; }
-  @media (width < 47.5rem) { .film { height: 520vh; } .film-title { font-size: min(16.4vw, 10.4vh); } }
-  @media (prefers-reduced-motion: reduce) { .film { height: auto; } .film-stage { position: relative; top: 0; } .film-only { display: none; } }
+  .film-title { font-size: min(clamp(3.4rem, 1.2rem + 9.4vw, 12rem), 16.4vh, (94vh - 17rem) / 3.5) !important; max-width: 7.6em; will-change: transform; }
+  @media (width < 47.5rem), (max-aspect-ratio: 17/20) { .film-title { font-size: min(16.4vw, 10.4vh, (95vh - 14rem) / 4.6) !important; } }
+  @media (width < 47.5rem) { .film { height: 520vh; } }
+  /* A phone on its side has no room for a pinned stage: it gets the still opening shot. */
+  @media (max-height: 33.99rem) { .film-title { font-size: 4.2rem !important; } }
+  @media (prefers-reduced-motion: reduce), (max-height: 33.99rem) { .film { height: auto; } .film-stage { position: relative; top: 0; } .film-only { display: none; } }
 
   /* White paper lying on a field, for showing how something will look elsewhere. */
   .paper { color-scheme: light; background: #fff; color: #22141d; --ink: #22141d; --soft: #65525e; --panel: #fff; --inset: #f1e9ed; --line: #ded2d8; --act: #1a4fb4; --on-act: #fff; }
+
+  /* Long reading: every heading sits in the margin, beside what it covers. */
+  .reading { display: grid; row-gap: 1rem; }
+  .reading > * { max-width: 42rem; min-width: 0; }
+  .reading > h2 { font-size: 1.9rem; font-weight: 850; font-stretch: 75%; letter-spacing: -0.02em; line-height: 1; color: var(--title); padding-top: 2.5rem; }
+  @media (width >= 64rem) {
+    .reading { grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); column-gap: 4rem; }
+    .reading > * { grid-column: 2; }
+    .reading > h2 { grid-column: 1; border-top: 2px solid var(--ink); padding-top: 1.75rem; margin-top: 1.5rem; }
+    .reading > h2 + * { border-top: 2px solid var(--ink); padding-top: 1.75rem; margin-top: 1.5rem; max-width: none; padding-right: max(0px, 100% - 42rem); }
+  }
 
   /* A section with its name in the margin and its content beside it. */
   .ledger { border-top: 2px solid var(--ink); padding-block: 1.75rem 3rem; }
@@ -102,6 +116,8 @@
   /* Every page is a stack of rows. A row keeps to the middle column unless it is a field, which runs edge to edge. */
   .rows, .full { display: grid; grid-template-columns: [full-start] minmax(1.25rem, 1fr) [content-start] minmax(0, 84rem) [content-end] minmax(1.25rem, 1fr) [full-end]; }
   .rows > *, .full > * { grid-column: content; min-width: 0; }
+  /* Grain falls in from beyond the edge of the page. That must not make the page wider. */
+  main.rows { overflow-x: clip; }
   .rows > .full, .full > .full { grid-column: full; }
   @media (width >= 64rem) { .rows, .full { grid-template-columns: [full-start] minmax(2.5rem, 1fr) [content-start] minmax(0, 84rem) [content-end] minmax(2.5rem, 1fr) [full-end]; } }
 }
