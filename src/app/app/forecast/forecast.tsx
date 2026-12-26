@@ -10,17 +10,24 @@ import { cx } from "@/lib/cx";
 import { SOURCES } from "@/lib/data/sources";
 import { channelWhy, type ChannelId } from "@/lib/engine/channels";
 import { forecast, goodGrains, levers, resolveStages, unknowns } from "@/lib/engine/forecast";
+import { slowToPay } from "@/lib/engine/plan";
 import { count, number, percent } from "@/lib/format";
 import { learnedByChannel, toBusiness } from "@/lib/workspace";
 
+/** A new business starts with a clean screen, not with the last one's budget. */
 export function ForecastScreen() {
+  const { w } = useBusiness();
+  return <Screen key={w.id} />;
+}
+
+function Screen() {
   const { w, model, m } = useBusiness();
   const plan = usePlan();
   const b = toBusiness(w);
   const learned = useMemo(() => learnedByChannel(w), [w]);
   const [picked, setPicked] = useState<ChannelId | null>(null);
   const [typed, setBudget] = useState<number | null>(null);
-  const option = plan.paid.find((p) => p.channel.id === picked) ?? plan.paid[0];
+  const option = plan.paid.find((p) => p.channel.id === picked) ?? plan.pick;
   const own = typed && typed > 0 ? typed : null;
   const budget = own ?? option.testBudget;
   const channel = option.channel;
@@ -32,21 +39,23 @@ export function ForecastScreen() {
   const f = list.find((p) => p.channel.id === channel.id)!.forecast;
   const good = goodGrains(f);
   const stages = resolveStages(b, channel);
-  const best = plan.paid[0];
+  const best = plan.pick;
 
   const head = {
-    test: { title: `${best.channel.name} ${/ads$|campaigns$/.test(best.channel.name) ? "are" : "is"} worth a test`, text: "The odds are in your favour, but not by enough to skip the test. Spend a little, then let the results decide." },
+    test: slowToPay(best.forecast) ? { title: `${best.channel.name} ${/ads$|campaigns$/.test(best.channel.name) ? "are" : "is"} worth a test, judged on ${model.event.many}`, text: `Over time the numbers are in your favour. But so few ${model.event.many} turn into ${model.customer.many} that a test this size will probably end before the money is back. Judge it on what one ${model.event.one} costs, not on profit.` }
+      : { title: `${best.channel.name} ${/ads$|campaigns$/.test(best.channel.name) ? "are" : "is"} worth a test`, text: "The odds are in your favour, but not by enough to skip the test. Spend a little, then let the results decide." },
     careful: { title: "Worth a small test, with your eyes open", text: "At today's numbers the odds of hitting your target are below even. A small capped test is fair. A big budget is not." },
     "fix-first": { title: "Don't buy ads yet", text: `At today's numbers, ads for ${model.id === "steam" || model.id === "mobile" ? "this game" : "this business"} would most likely lose money. Fix the leak below or start with something that costs hours instead.` },
   }[plan.stance];
+  const allStopped = best.stopped;
 
   return (
     <>
-      <PageHead title={head.title} actions={<ButtonLink look="plain" href="/app/numbers">Change my numbers</ButtonLink>}>{head.text}</PageHead>
+      <PageHead title={allStopped ? "You have tried every paid channel here" : head.title} actions={<ButtonLink look="plain" href="/app/numbers">Change my numbers</ButtonLink>}>{allStopped ? "Your last bet on each one did not work. Change something real first: the price, the page or the offer. Until then, put hours in instead of money." : head.text}</PageHead>
 
       <section aria-labelledby="paid" className="panel overflow-hidden lg:grid lg:grid-cols-[17.5rem_1fr]">
         <div className="border-b border-line p-5 lg:border-b-0 lg:border-r">
-          <h2 id="paid" className="type-sub mb-2">Paid options, best odds first</h2>
+          <h2 id="paid" className="type-sub mb-2">Paid options, best first</h2>
           <fieldset>
             <legend className="sr-only">Choose a channel to forecast</legend>
             <div className="-mx-2 space-y-1">
@@ -57,13 +66,17 @@ export function ForecastScreen() {
                     <input type="radio" name="channel" className="sr-only" checked={on} onChange={() => setPicked(p.channel.id)} />
                     <span className="block font-[650]">{p.channel.name}</span>
                     <span className={cx("type-small flex items-center gap-1.5", on ? "" : "text-soft")}>
-                      <GrainMark chaff={goodGrains(p.forecast) < 25} className="!w-4" />{goodGrains(p.forecast)} of 50 make money{p.forecast.learned ? ", using your results" : ""}
+                      <GrainMark chaff={goodGrains(p.forecast) < 25} className="!w-4" />{goodGrains(p.forecast)} of 50 tests make money
+                    </span>
+                    <span className={cx("type-small block", on ? "" : "text-soft")}>
+                      About {p.forecast.returnPerUnit.mid.toFixed(1)} back per 1 over time{p.stopped ? ". You stopped this one" : p.forecast.learned ? ", using your results" : p.guessed ? ", partly our guess" : ""}
                     </span>
                   </label>
                 );
               })}
             </div>
           </fieldset>
+          {list.some((p) => p.guessed) && <p className="type-small mt-3 text-soft">Where a figure is our guess, the channel has to look much better before we put it first.</p>}
           <Field label="Budget for the test" className="mt-5" help={`${m(option.testBudget)} is enough to learn something.`}>
             {(p) => <NumberInput {...p} value={budget} unit={{ before: symbolOf(w.currency) }} onValue={setBudget} />}
           </Field>
@@ -108,13 +121,13 @@ export function ForecastScreen() {
                       <tr key={s.key} className="border-b border-line align-top last:border-0">
                         <th scope="row" className="py-2 pr-3 text-left font-[600]">{s.label}</th>
                         {[x.low, x.mid, x.high].map((v, i) => <td key={i} className="py-2 pr-3 tabular-nums">{showStage(s.kind, v, w.currency)}</td>)}
-                        <td className="py-2">{x.own ? (w.numbers[s.key]?.sure ? "You measured it" : "Your guess") : src.url ? <a className="link" href={src.url} target="_blank" rel="noreferrer">{src.publisher}</a> : src.title}</td>
+                        <td className="py-2">{x.own ? (w.numbers[s.key]?.sure ? "You measured it" : "Your guess") : src.url ? <a className="link" href={src.url} target="_blank" rel="noreferrer">{src.publisher}</a> : src.title}{!x.own && x.borrowed && <span className="type-small block max-w-[26ch] text-soft">{x.note}</span>}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-              {channel.mood && model.id !== "mobile" && <p className="mt-2 max-w-prose text-soft">People from {channel.name} {channel.mood === "searching" ? "are looking for you, so your usual rates are lowered only slightly" : "were not looking for you, so your usual rates are lowered by about a third"}. That discount is our judgement. <Link className="link" href="/how-it-decides">How it decides</Link></p>}
+              {channel.mood && model.id !== "mobile" && <p className="mt-2 max-w-prose text-soft">People from {channel.name} {channel.mood === "searching" ? "are looking for you, so your usual rates are lowered only slightly" : "were not looking for you, so your usual rates are lowered by about a third"}{channel.colder ? ", and a little more because nobody publishes how these visitors act" : ""}. That discount is our judgement. <Link className="link" href="/how-it-decides">How it decides</Link></p>}
               {f.learned && <p className="mt-2 text-soft">The cost of one {model.event.one} already leans on your own bets on this channel.</p>}
             </div>
           </details>
@@ -131,7 +144,7 @@ export function ForecastScreen() {
 function Leaks() {
   const { w, m } = useBusiness();
   const plan = usePlan();
-  const list = levers(toBusiness(w), plan.paid[0]?.channel).filter((l) => l.gain > 1.02);
+  const list = levers(toBusiness(w), plan.pick.channel).filter((l) => l.gain > 1.02);
   const top = list[0]?.gain ?? 1;
   if (!list.length) return null;
   return (
@@ -166,7 +179,7 @@ function Leaks() {
 function Gaps() {
   const { w, model } = useBusiness();
   const plan = usePlan();
-  const list = unknowns(toBusiness(w), plan.paid[0]?.channel, learnedByChannel(w)[plan.paid[0]?.channel.id]).slice(0, 3).filter((u) => u.share > 0.08);
+  const list = unknowns(toBusiness(w), plan.pick.channel, learnedByChannel(w)[plan.pick.channel.id]).slice(0, 3).filter((u) => u.share > 0.08);
   return (
     <section aria-labelledby="gaps" className="mt-14">
       <h2 id="gaps" className="type-title">What would make this sharper</h2>

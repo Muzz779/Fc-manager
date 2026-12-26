@@ -52,6 +52,8 @@
 
 @layer base {
   html { background: var(--sky); scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+  /* Phones have a fixed bar along the bottom of the app. Keep whatever has the focus above it. */
+  @media (width < 64rem) { html:has(nav.fixed) { scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); } }
   body { color: var(--ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; }
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }

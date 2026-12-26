@@ -29,6 +29,9 @@ function SignIn({ canReset }: { canReset: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [bring, setBring] = useState(false);
+  // Signed out without meaning to: what is on the screen still belongs to that account.
+  const others = useStore((s) => !!s.account && Object.values(s.workspaces).some((w) => !w.example));
   const toast = useToast();
   async function submit() {
     setError(null);
@@ -42,6 +45,7 @@ function SignIn({ canReset }: { canReset: boolean }) {
         : mode === "up" ? await c.signUp.email({ email: e, password, name: e.split("@")[0] }) : await c.signIn.email({ email: e, password });
       if (bad) return setError(authMessage(bad));
       if (mode === "forgot") return setSent(true);
+      if (mode === "up" && bring) useStore.getState().detach();
       const me = await refreshMe();
       if (!me?.user) return setError("You are signed in, but this browser refused the cookie. Allow cookies for this site and try again.");
       await syncNow();
@@ -55,7 +59,7 @@ function SignIn({ canReset }: { canReset: boolean }) {
   if (sent) return <p className="measure mt-2">If that address has an account, a reset link is on its way. It works for one hour.</p>;
   return (
     <form noValidate className="mt-2 max-w-md" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <p className="text-soft">Optional. It keeps your work safe and in step across devices. What is in this browser now goes with you.</p>
+      <p className="text-soft">Optional. It keeps your work safe and in step across devices. {others ? "What is on this screen belongs to the account that was signed in here. Sign in to it again and it carries on. Any other account starts without it." : "What is in this browser now goes with you."}</p>
       {mode !== "forgot" && <Choice className="mt-5" hideLegend legend="New or existing account" value={mode} onChange={(v) => { setMode(v); setError(null); }} options={[{ id: "up", label: "Create account" }, { id: "in", label: "Sign in" }]} />}
       <div className="mt-5 grid gap-5">
         <Field label="Email">{(p) => <Input {...p} type="email" autoComplete="email" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
@@ -63,6 +67,9 @@ function SignIn({ canReset }: { canReset: boolean }) {
           <Field label="Password" help={mode === "up" ? (canReset ? "At least 10 characters." : "At least 10 characters. It cannot be reset here yet, so save it in your password manager.") : undefined}>
             {(p) => <Input {...p} type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />}
           </Field>
+        )}
+        {mode === "up" && others && (
+          <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-[var(--blue)]" checked={bring} onChange={(e) => setBring(e.target.checked)} /><span>Copy the businesses on this screen into the new account. Only do this if they are yours.</span></label>
         )}
       </div>
       {error && <p role="alert" className="mt-4 font-[600] text-bad">{error}</p>}

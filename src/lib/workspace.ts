@@ -4,13 +4,16 @@ import type { Business, Learned } from "./engine/forecast";
 import { targetCost } from "./engine/plan";
 import { judge, type Verdict } from "./engine/verdict";
 import { daysBetween } from "./engine/launch";
+import { tidy } from "./format";
 
 /** About two years of daily results. */
 export const MAX_ENTRIES = 800;
 export const MAX_BETS = 300;
 
 const money = z.number().finite().min(0).max(1e12);
-const text = (max: number) => z.string().max(max);
+/** Half an emoji or a null character is legal in a browser and refused by the database. */
+export const clean = (s: string) => (s.toWellFormed?.() ?? s).replaceAll("\0", "");
+const text = (max: number) => z.string().max(max).transform(clean);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)));
 const id = z.string().regex(/^[A-Za-z0-9-]{1,40}$/);
 
@@ -25,6 +28,8 @@ export const betSchema = z.object({
   id, name: text(120), channel: channelId, why: text(600),
   /** Agreed at the start and never edited, so a losing bet cannot move its own goalposts. */
   cap: money, targetCost: money,
+  /** What the owner's numbers could carry on the day it started. Shows when they have since been corrected. */
+  supports: money.optional(),
   start: day,
   status: z.enum(["running", "ended"]),
   outcome: z.enum(["scale", "stop", "unclear"]).optional(),
@@ -60,7 +65,7 @@ export type Bet = z.infer<typeof betSchema>;
 export type BetEntry = z.infer<typeof entrySchema>;
 export type Split = Workspace["splits"][number];
 
-export const backupSchema = z.object({ app: z.literal("thresh"), version: z.literal(1), workspaces: z.array(workspaceSchema).max(50) });
+export const backupSchema = z.object({ app: z.literal("thresh"), version: z.literal(1), workspaces: z.array(workspaceSchema) });
 
 export const toBusiness = (w: Workspace): Business => ({
   model: w.model, variant: w.variant, fx: w.fx, numbers: w.numbers, targetReturn: w.targetReturn,
@@ -94,15 +99,45 @@ export function totals(bet: Bet, hourlyValue: number): BetTotals {
 /** Something came back, but nothing says what it cost, so there is no verdict to give. */
 export const needsPrice = (t: BetTotals) => t.cost <= 0 && (t.hours > 0 || t.conversions > 0);
 
-export function judgeBet(bet: Bet, w: Workspace): Verdict & { totals: BetTotals } {
+/** A correction smaller than this is noise, and the agreed limit stands. */
+const MOVED = 0.8;
+/**
+ * The limit a bet is held to. It was agreed before the start, and no owner can raise it since. But
+ * once they learn a customer is worth less than they thought, the old limit would lose them money.
+ */
+export function limitOf(bet: Bet, w: Workspace): number {
+  const now = targetCost(toBusiness(w), channelById(bet.channel));
+  const then = bet.supports ?? bet.targetCost;
+  if (bet.status === "ended" || !(then > 0) || now >= then * MOVED) return bet.targetCost;
+  return Math.min(bet.targetCost, tidy(bet.targetCost > then ? (bet.targetCost * now) / then : now));
+}
+
+export interface Judged extends Verdict {
+  totals: BetTotals;
+  limit: number;
+  /** The owner's numbers were corrected downwards since it started, so the limit is lower than agreed. */
+  moved: boolean;
+}
+
+export function judgeBet(bet: Bet, w: Workspace, on = today()): Judged {
   const t = totals(bet, w.hourlyValue);
+  const channel = channelById(bet.channel);
+  const limit = limitOf(bet, w);
+  const over = bet.status === "ended";
   return {
-    totals: t,
+    totals: t, limit, moved: limit < bet.targetCost,
     ...judge({
-      cost: t.cost, conversions: t.conversions, targetCost: bet.targetCost,
-      cap: bet.cap, daysRunning: t.days, over: bet.status === "ended",
+      cost: t.cost, conversions: t.conversions, targetCost: limit, cap: bet.cap, daysRunning: t.days, over,
+      early: channel.kind === "effort" && daysBetween(bet.start, (over && bet.endedOn) || on) < channel.minDays,
     }),
   };
+}
+
+/** Channels whose latest finished bet did not work. */
+export function stoppedChannels(w: Workspace): Set<ChannelId> {
+  const last = new Map<ChannelId, Bet>();
+  for (const b of w.bets) if (b.status === "ended" && (b.endedOn ?? "") >= (last.get(b.channel)?.endedOn ?? "")) last.set(b.channel, b);
+  return new Set([...last].filter(([, b]) => b.outcome === "stop").map(([id]) => id));
 }
 
 /** What finished and running bets have taught us, by channel. Feeds back into the forecast. */

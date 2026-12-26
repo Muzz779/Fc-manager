@@ -5,10 +5,14 @@ import { channelById, channelsFor, type ChannelId } from "@/lib/engine/channels"
 import { shortDate } from "@/lib/format";
 import { normaliseUrl, slug, trackedLink } from "@/lib/links";
 import { edit, useWorkspace } from "@/lib/store";
-import { newId, today } from "@/lib/workspace";
+import { clean, newId, today, type Workspace } from "@/lib/workspace";
 
 export function Links() {
   const w = useWorkspace();
+  return <Screen key={w.id} w={w} />;
+}
+
+function Screen({ w }: { w: Workspace }) {
   const toast = useToast();
   const channels = channelsFor(w.model, w.variant);
   const [url, setUrl] = useState(w.site.includes(".example") ? "" : w.site);
@@ -35,7 +39,7 @@ export function Links() {
         setTried(true);
         if (!link) { const form = e.currentTarget; requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); return; }
         const label = `${campaign.trim()}${detail.trim() ? `, ${detail.trim()}` : ""}`;
-        edit((x) => ({ links: [{ id: newId(), label: label.slice(0, 120), url: link, created: today() }, ...x.links].slice(0, 500) }));
+        edit((x) => ({ links: [{ id: newId(), label: clean([...label].slice(0, 110).join("").slice(0, 120)), url: link, created: today() }, ...x.links].slice(0, 500) }), w.id);
         setTried(false); setDetail("");
         toast("Link saved");
       }}>
@@ -65,7 +69,7 @@ export function Links() {
                   <Button look="plain" small onClick={() => setQr({ url: l.url, label: l.label })}>QR code</Button>
                   <Button look="quiet" small aria-label={`Delete ${l.label}`} onClick={() => {
                     const at = w.links.indexOf(l);
-                    edit((x) => ({ links: x.links.filter((y) => y.id !== l.id) }));
+                    edit((x) => ({ links: x.links.filter((y) => y.id !== l.id) }), w.id);
                     toast("Link deleted", { label: "Undo", run: () => edit((x) => ({ links: x.links.toSpliced(at, 0, l) }), w.id) });
                   }}>Delete</Button>
                 </div>

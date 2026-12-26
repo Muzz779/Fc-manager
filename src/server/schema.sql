@@ -1,3 +1,5 @@
+create sequence if not exists workspace_version_seq start 1000000;
+
 create table if not exists workspace (
   user_id text not null references "user"(id) on delete cascade,
   id text not null,

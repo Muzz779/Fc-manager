@@ -97,7 +97,9 @@ export function resolveStages(b: Business, channel?: ChannelDef): Stages {
       if (own?.ads === channel.mood) continue;
       // Measured on the other kind of ad: undo that kind's usual discount before applying this one.
       const undo = own?.ads ? COLDNESS[own.ads][def.key][1] : 1;
-      const [low, mid, high] = COLDNESS[channel.mood][def.key].map((x) => x / undo);
+      const price = (b.numbers.price?.value ?? businessPrior(b.model, "price", b.variant).mid * b.fx) / b.fx;
+      const less = def.key === "convert" ? channel.colder?.(b.model, price) ?? 1 : 1;
+      const [low, mid, high] = COLDNESS[channel.mood][def.key].map((x) => (x * less) / undo);
       out[def.key] = { ...s, low: s.low * low, mid: capRate(s.mid * mid), high: capRate(s.high * high), good: capRate(s.good * mid) };
     }
   }
@@ -279,6 +281,13 @@ function learnCost(curve: CostCurve, { conversions, cost }: Learned): (z: number
 }
 
 const seedFor = (b: Business, channelId: string) => `${b.model}|${b.variant}|${channelId}`;
+
+/** The middle of what we expect one counted action to cost on a channel, results so far included. */
+export function likelyCost(b: Business, channel?: ChannelDef, learned?: Learned): number {
+  const stages = resolveStages(b, channel);
+  if (channel?.kind === "paid" && learned && learned.cost > 0) return learnCost(startingCost(b.model, stages, seedFor(b, channel.id)), learned)(0);
+  return economics(b.model, midValues(stages)).costPerEvent;
+}
 
 export function forecast(b: Business, channelId: ChannelId, budget: number, learned?: Learned): Forecast | null {
   const channel = channelById(channelId);

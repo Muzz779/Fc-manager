@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect } from "react";
+import { useToast } from "@/components/ui";
 import { useMe } from "@/lib/account";
 import { useReady } from "@/lib/store";
 import { startSync, useSync } from "@/lib/sync";
@@ -8,7 +9,10 @@ import { startSync, useSync } from "@/lib/sync";
 export function SyncStatus() {
   const ready = useReady();
   const me = useMe((s) => s.me);
-  const { state, message } = useSync();
+  const { state, message, notice } = useSync();
+  const toast = useToast();
+  // Taken and cleared at once, so that it is said one time only.
+  useEffect(() => { if (notice && useSync.getState().notice) { useSync.setState({ notice: undefined }); toast(notice); } }, [notice, toast]);
   useEffect(() => { if (ready) startSync(); }, [ready]);
   if (!me?.user) {
     return (

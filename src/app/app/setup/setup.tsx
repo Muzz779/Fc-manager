@@ -16,7 +16,12 @@ import { blankWorkspace, toBusiness, type Workspace } from "@/lib/workspace";
 const STEPS = ["What you are growing", "Your numbers", "What you can put in"];
 const DRAFT = "thresh-setup";
 
+/** Every visit starts at step one, with whatever was typed before. Only the Back button returns to a later step. */
 export function Setup() {
+  return <Wizard key={useRouter().bfcacheId} />;
+}
+
+function Wizard() {
   const router = useRouter();
   const add = useStore((s) => s.add);
   const [w, setW] = useState<Workspace | null>(null);
@@ -51,13 +56,18 @@ export function Setup() {
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (step === 0 && noName) { setTried(true); document.getElementById("setup-name")?.querySelector("input")?.focus(); return; }
+        if (noName && step !== 1) {
+          setTried(true); setStep(0);
+          requestAnimationFrame(() => document.getElementById("setup-name")?.querySelector("input")?.focus());
+          return;
+        }
         if (step < 2) return go(step + 1);
         const now = Date.now();
         // Refused only if something in it is far too long. The draft stays, and the shell says why.
         if (!add({ ...w, name: w.name.trim(), createdAt: now, updatedAt: now })) return;
-        sessionStorage.removeItem(DRAFT);
-        router.push("/app/forecast");
+        try { sessionStorage.removeItem(DRAFT); } catch { /* only a convenience */ }
+        // Replaced, so that Back does not return to a finished setup and make a second business.
+        router.replace("/app/forecast");
       }}
     >
       <p className="text-soft">Step {step + 1} of 3</p>
@@ -114,7 +124,7 @@ function Preview({ w }: { w: Workspace }) {
   const key = JSON.stringify([w.model, w.variant, w.fx, w.numbers, w.targetReturn]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plan = useMemo(() => buildPlan(toBusiness(w), w.monthlyBudget, w.weeklyHours), [key]);
-  const best = plan.paid[0];
+  const best = plan.pick;
   const wins = goodGrains(best.forecast);
   const m = (v: number) => money(v, w.currency);
   return (

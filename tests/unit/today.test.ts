@@ -67,7 +67,7 @@ describe("next steps", () => {
   it("quotes one limit, one budget and one set of odds everywhere", () => {
     for (const w of [plumber, game]) {
       const plan = planFor(w);
-      const best = plan.paid[0];
+      const best = plan.pick;
       expect(plan.targetCost).toBe(best.targetCost);
       expect(plan.targetCost).toBeCloseTo(defaultTargetCost(w, best.channel.id), 9);
       expect(best.forecast.budget).toBe(best.testBudget);

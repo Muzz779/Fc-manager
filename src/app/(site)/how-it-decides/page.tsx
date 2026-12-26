@@ -3,7 +3,8 @@ import Link from "next/link";
 import { CALIBRATION, SMALL_CAP, SPLIT_FALSE_WINNER } from "@/lib/engine/calibration";
 import { COLDNESS } from "@/lib/engine/forecast";
 import { SPLIT_SURE, SPLIT_SURE_EARLY } from "@/lib/engine/stats";
-import { TEST_FLOOR_USD } from "@/lib/engine/plan";
+import { IMPULSE_PRICE, UNPROVEN } from "@/lib/engine/channels";
+import { GUESS_MARGIN, TEST_FLOOR_USD } from "@/lib/engine/plan";
 import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR, SURE } from "@/lib/engine/verdict";
 
 export const metadata: Metadata = {
@@ -61,13 +62,14 @@ export default function Page() {
         <p className="measure mt-3 text-soft">You set the most one customer action may cost before you start. The rule then asks what the true cost probably is, given what you spent and what came back.</p>
         <dl className="mt-6 grid gap-x-12 gap-y-6 md:grid-cols-2">
           {[
-            ["Scale it", `At least ${pct(SURE)} likely to be within your limit, with ${MIN_CONVERSIONS_TO_SCALE} or more results over ${MIN_DAYS_TO_SCALE} or more days.`],
-            ["Stop", `At least ${pct(SURE)} likely to be over your limit, once you have spent ${STOP_FLOOR} times the limit.`],
+            ["Scale it", `At least ${pct(SURE)} likely to be within your limit, with ${MIN_CONVERSIONS_TO_SCALE} or more results over ${MIN_DAYS_TO_SCALE} or more days. If the cap runs out sooner, it says “run it longer” instead.`],
+            ["Stop", `At least ${pct(SURE)} likely to be over your limit, once you have spent ${STOP_FLOOR} times the limit. Work that costs hours also gets the weeks it needs before we call it.`],
             ["Keep running", "Not sure enough yet, and there is still room under your cap."],
             ["Unclear", "The cap is used up without a sure answer. We do not round it up to a win."],
           ].map(([t, d]) => <div key={t} className="border-t-2 border-ink pt-3"><dt className="type-head">{t}</dt><dd className="mt-1">{d}</dd></div>)}
         </dl>
-        <p className="measure mt-6">Verdicts use only your own results. Industry figures shape forecasts, but they are never allowed to end your bet.</p>
+        <p className="measure mt-6">Nobody can raise the limit once a bet is running. If you correct your numbers and a customer turns out to be worth less, the limit comes down, and the bet says so.</p>
+        <p className="measure mt-3">Verdicts use only your own results. Industry figures shape forecasts, but they are never allowed to end your bet.</p>
       </section>
 
       <section aria-labelledby="forecast" className="mt-16">
@@ -99,6 +101,9 @@ export default function Page() {
           </table>
         </div>
         <ul className="measure mt-7 list-disc space-y-2 pl-5">
+          <li>Nobody publishes how often people who arrive from TikTok or Reddit ads go on to act. We start from the figure for Facebook and Instagram and take off {pct(1 - UNPROVEN)}. For shops on TikTok we take off more as the price climbs above ${IMPULSE_PRICE}, because people there buy on impulse.</li>
+          <li>Where a click price or a response rate is our own guess, or borrowed from other industries, that channel has to look {GUESS_MARGIN} times as good before we put it first.</li>
+          <li>Some industries have no published figure for Facebook leads. We take the average of all industries and adjust it by how dear an enquiry is in yours on Google. The forecast says so when it happens.</li>
           <li>A test budget is never suggested below about ${TEST_FLOOR_USD}. Ad platforms need some data before they settle.</li>
           <li>A number you measured is treated as right to within about 15%. A guess, to within about 60%.</li>
           <li>For mobile games, we assume that after day 30 the number still playing halves each time the days double. Published figures between day 7 and day 30 fall at about that rate.</li>

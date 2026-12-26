@@ -3,19 +3,20 @@ import { useMemo, useState } from "react";
 import { decide } from "@/lib/engine/verdict";
 import { percent, shortDate } from "@/lib/format";
 import type { Bet, Workspace } from "@/lib/workspace";
-import { totals } from "@/lib/workspace";
+import { limitOf, totals } from "@/lib/workspace";
 
 const H = 150;
 /** How sure the verdict was after each logged result. */
 export function VerdictHistory({ bet, w }: { bet: Bet; w: Workspace }) {
   const [hover, setHover] = useState<number | null>(null);
+  const limit = limitOf(bet, w);
   const points = useMemo(() => {
     const dates = [...new Set(bet.entries.map((e) => e.date))].sort();
     return dates.map((date) => {
       const t = totals({ ...bet, entries: bet.entries.filter((e) => e.date <= date) }, w.hourlyValue);
-      return { date, p: decide({ cost: t.cost, conversions: t.conversions, targetCost: bet.targetCost, cap: bet.cap, daysRunning: t.days }).probGood };
+      return { date, p: decide({ cost: t.cost, conversions: t.conversions, targetCost: limit, cap: bet.cap, daysRunning: t.days }).probGood };
     });
-  }, [bet, w.hourlyValue]);
+  }, [bet, w.hourlyValue, limit]);
   if (points.length < 2) return null;
   const x = (i: number) => (i / (points.length - 1)) * 100;
   const y = (p: number) => H - p * H;

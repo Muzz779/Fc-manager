@@ -11,7 +11,7 @@ export default function Page() {
       <ul>
         <li>Your email address, and your password in a scrambled form that cannot be turned back.</li>
         <li>The businesses you create. Made-up examples are not uploaded.</li>
-        <li>Your sign-in sessions, with the network address and browser used. Settings shows where you are signed in and lets you end the rest. A session is deleted when you sign out, or cleared after it runs out, 30 days from its last use.</li>
+        <li>Your sign-in sessions, with the network address and browser used. Settings shows where you are signed in and lets you end the rest. A session is deleted when you sign out, or cleared after it runs out, 30 days after you last opened the site.</li>
       </ul>
       <p>We use one cookie, to keep you signed in. Nothing else.</p>
       <h2>When you use the built-in writer or Ask</h2>

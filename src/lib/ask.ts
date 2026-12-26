@@ -2,7 +2,7 @@ import { MODELS } from "./engine/models";
 import type { Plan } from "./engine/plan";
 import { goodGrains } from "./engine/forecast";
 import { money, number, percent } from "./format";
-import { channelName, monthSpend, nextSteps } from "./today";
+import { channelName, monthSpend, movedNote, nextSteps } from "./today";
 import { judgeBet, type Workspace } from "./workspace";
 
 export const ASK_RULES = `You are the adviser inside Thresh, a tool that helps small businesses and game studios decide what marketing to spend on.
@@ -29,9 +29,9 @@ export function askFacts(w: Workspace, plan: Plan, day: string): string {
   });
   const missing = model.stages.filter((s) => s.scope !== "traffic" && !w.numbers[s.key]).map((s) => `- ${s.ask}`);
   const bets = w.bets.slice(-12).map((b) => {
-    const v = judgeBet(b, w);
-    const verdict = b.status === "ended" ? `ended, ${b.outcome}` : `running, verdict ${v.kind}`;
-    return `- "${b.name}" on ${channelName(b.channel)}: ${verdict}. ${number(v.totals.conversions)} ${model.event.many} for ${m(v.totals.cost)} of a ${m(b.cap)} cap over ${v.totals.days} days. Limit per ${model.event.one} ${m(b.targetCost)}.${v.totals.cost > 0 ? ` Likely true cost ${m(v.costPerEvent.low)} to ${m(v.costPerEvent.high)}. Chance it is within the limit ${percent(v.probGood, 0)}.` : ""}${b.lesson ? ` Lesson: ${b.lesson}` : ""}`;
+    const v = judgeBet(b, w, day);
+    const verdict = b.status === "ended" ? `ended, ${b.outcome}` : `running, verdict ${v.kind}${v.short ? " but on under a week of results, so run it longer before raising it" : v.holdUp === "time" ? " because this kind of work needs longer to show" : ""}`;
+    return `- "${b.name}" on ${channelName(b.channel)}: ${verdict}. ${number(v.totals.conversions)} ${model.event.many} for ${m(v.totals.cost)} of a ${m(b.cap)} cap over ${v.totals.days} days. Limit per ${model.event.one} ${m(v.limit)}.${v.moved ? ` ${movedNote(b, v, model.event.one, w.currency)}` : ""}${v.totals.cost > 0 ? ` Likely true cost ${m(v.costPerEvent.low)} to ${m(v.costPerEvent.high)}. Chance it is within the limit ${percent(v.probGood, 0)}.` : ""}${b.lesson ? ` Lesson: ${b.lesson}` : ""}`;
   });
   return [
     `Today: ${day}`,
@@ -41,7 +41,7 @@ export function askFacts(w: Workspace, plan: Plan, day: string): string {
     `Wants ${number(w.targetReturn)} back for every 1 spent. How much one ${model.event.one} may cost depends on the channel, and is given below.`,
     own.length ? `Their numbers:\n${own.join("\n")}` : "",
     missing.length ? `Not provided, so industry figures are used:\n${missing.join("\n")}` : "",
-    `Paid options, best odds first:\n${plan.paid.map((p) => `- ${p.channel.name}: a fair test costs ${m(p.testBudget)}, and ${goodGrains(p.forecast)} of 50 cases make money. One ${model.event.one} may cost up to ${m(p.targetCost)}. Likely cost per ${model.event.one} ${m(p.forecast.costPerEvent.low)} to ${m(p.forecast.costPerEvent.high)}. Back per 1 spent ${number(p.forecast.returnPerUnit.low)} to ${number(p.forecast.returnPerUnit.high)}.${p.forecast.learned ? " Uses their own results." : ""}`).join("\n")}`,
+    `Paid options, best first:\n${plan.paid.map((p) => `- ${p.channel.name}: a fair test costs ${m(p.testBudget)}, and ${goodGrains(p.forecast)} of 50 cases make money. One ${model.event.one} may cost up to ${m(p.targetCost)}. Likely cost per ${model.event.one} ${m(p.forecast.costPerEvent.low)} to ${m(p.forecast.costPerEvent.high)}. Back per 1 spent ${number(p.forecast.returnPerUnit.low)} to ${number(p.forecast.returnPerUnit.high)}.${p.forecast.learned ? " Uses their own results." : p.guessed ? " Rests on a guess, not a published figure for them." : ""}${p.stopped ? " Their last bet here was stopped because it did not work." : ""}`).join("\n")}`,
     `Free options that cost hours: ${plan.effort.map((c) => `${c.name} (${c.hours}h)`).join(", ")}.`,
     bets.length ? `Bets:\n${bets.join("\n")}` : "No bets yet.",
     `What the app suggests next:\n${nextSteps(w, plan, day).slice(0, 5).map((s) => `- ${s.title}: ${s.why}`).join("\n")}`,

@@ -1,20 +1,35 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { symbolOf } from "@/components/app/details";
 import { useBusiness } from "@/components/app/use";
 import { Button, ButtonLink, Field, Input, Note, NumberInput, PageHead, Select, Textarea } from "@/components/ui";
 import { channelById, channelsFor, channelWhy, type ChannelId } from "@/lib/engine/channels";
 import { addDays } from "@/lib/engine/launch";
+import { likelyCost } from "@/lib/engine/forecast";
 import { testBudget } from "@/lib/engine/plan";
-import { STOP_FLOOR } from "@/lib/engine/verdict";
+import { MIN_DAYS_TO_SCALE, STOP_FLOOR } from "@/lib/engine/verdict";
 import { count, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
-import { MAX_BETS, defaultTargetCost, newId, toBusiness, today } from "@/lib/workspace";
+import { MAX_BETS, defaultTargetCost, learnedByChannel, newId, toBusiness, today } from "@/lib/workspace";
 
+/**
+ * Next.js keeps a page alive after you leave it. A bet's limits cannot be changed later, so the form
+ * starts again on every visit, for every business and after every bet. Only Back returns to a draft.
+ */
 export function NewBet() {
+  const { w } = useBusiness();
+  const { bfcacheId } = useRouter();
+  const [made, setMade] = useState(0);
+  return <Form key={`${w.id} ${bfcacheId} ${made}`} onMade={useCallback(() => setMade((n) => n + 1), [])} />;
+}
+
+function Form({ onMade }: { onMade: () => void }) {
   const { w, model, m } = useBusiness();
   const router = useRouter();
+  const done = useRef(false);
+  // Cleared as the page is put away, not on the way out, so the form does not flash empty.
+  useLayoutEffect(() => () => { if (done.current) onMade(); }, [onMade]);
   const params = useSearchParams();
   const options = channelsFor(w.model, w.variant);
   const asked = params.get("channel");
@@ -32,7 +47,11 @@ export function NewBet() {
 
   const effort = channel.kind === "effort";
   const targetCost = target ?? target0;
-  const enough = effort ? Math.max(STOP_FLOOR * targetCost, channel.hours * (hourly ?? 0)) : testBudget(toBusiness(w), channel);
+  const known = learnedByChannel(w)[id];
+  const likely = effort ? Infinity : likelyCost(toBusiness(w), channel, known);
+  // For work, the hours it takes. Up to double them where that buys a clear answer.
+  const work = channel.hours * (hourly ?? 0);
+  const enough = effort ? (work > 0 ? Math.min(2 * work, Math.max(work, STOP_FLOOR * targetCost)) : STOP_FLOOR * targetCost) : testBudget(toBusiness(w), channel, known);
   const limit = cap ?? tidy(enough);
   const symbol = symbolOf(w.currency);
   const latest = addDays(today(), 366);
@@ -44,7 +63,10 @@ export function NewBet() {
     start: start >= "2000-01-01" && start <= latest ? null : "Pick a date within the next year",
     full: w.bets.length < MAX_BETS ? null : `This business already has ${MAX_BETS} bets. Delete an old one first.`,
   };
-  const tooSmall = limit < STOP_FLOOR * targetCost * 0.999;
+  const tooSmall = !effort && limit < STOP_FLOOR * Math.min(targetCost, likely) * 0.999;
+  // Enough to prove that it works, but not that it does not.
+  const oneSided = !tooSmall && limit < STOP_FLOOR * targetCost * 0.999;
+  const days = Math.max(channel.minDays, MIN_DAYS_TO_SCALE);
 
   return (
     <form noValidate onSubmit={(e) => {
@@ -56,10 +78,12 @@ export function NewBet() {
         return;
       }
       const bet = newId();
-      edit((x) => ({
+      const ok = edit((x) => ({
         hourlyValue: effort ? hourly ?? 0 : x.hourlyValue,
-        bets: [...x.bets, { id: bet, name: name.trim(), channel: id, why: why.trim(), cap: limit, targetCost, start, status: "running", entries: [] }],
-      }));
+        bets: [...x.bets, { id: bet, name: name.trim(), channel: id, why: why.trim(), cap: limit, targetCost, supports: defaultTargetCost(w, id), start, status: "running", entries: [] }],
+      }), w.id);
+      if (!ok) return;
+      done.current = true;
       router.push(`/app/bets/${bet}`);
     }}>
       <PageHead title="Start a bet">Decide what losing looks like now, while you are calm. You cannot change the limits once it is running.</PageHead>
@@ -77,7 +101,7 @@ export function NewBet() {
             )}
           </Field>
           <Field label="What exactly are you testing?" help="One idea. If two things change, you will not know which one worked." error={tried ? errors.name : null}>
-            {(p) => <Input {...p} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={effort ? "Referral message to last year's customers" : "Search ads for one service in one area"} />}
+            {(p) => <Input {...p} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={effort ? "Message to last year's customers" : id === "google-search" ? "Ads for one service in one area" : "One offer to one group of people"} />}
           </Field>
           <Field label="Why might it work?" optional>
             {(p) => <Textarea {...p} rows={2} maxLength={600} value={why} onChange={(e) => setWhy(e.target.value)} />}
@@ -91,7 +115,7 @@ export function NewBet() {
             <Field label={`Most one ${model.event.one} may cost`} help={`${m(target0)} is what your numbers can carry from this channel.`} error={tried ? errors.target : null}>
               {(p) => <NumberInput {...p} value={targetCost} unit={{ before: symbol }} onValue={(v) => setTarget(v ?? 0)} />}
             </Field>
-            <Field label="Most you will risk in total" help={effort ? "Money plus your hours." : "The bet stops here, whatever happens."} error={tried ? errors.cap : null}>
+            <Field label="Most you will risk in total" help={effort ? "Money plus your hours." : limit > 0 ? `Set the ad account to about ${m(tidy(limit / days))} a day, so it lasts ${days} days and sees a whole week.` : "The bet stops here, whatever happens."} error={tried ? errors.cap : null}>
               {(p) => <NumberInput {...p} value={limit} unit={{ before: symbol }} onValue={(v) => setCap(v ?? 0)} />}
             </Field>
             <Field label="Start date" error={tried ? errors.start : null}>
@@ -99,7 +123,8 @@ export function NewBet() {
             </Field>
           </div>
           {targetCost > target0 * 1.05 && target0 > 0 && <Note kind="warn">At {m(targetCost)} each you would miss your own target return. Only do this if your numbers page is out of date.</Note>}
-          {tooSmall && <Note kind="warn">This cap is too small to give an answer. Below {m(STOP_FLOOR * targetCost)} the result is mostly luck.</Note>}
+          {tooSmall && <Note kind="warn">This cap is too small to give an answer. Below {m(STOP_FLOOR * Math.min(targetCost, likely))} the result is mostly luck.</Note>}
+          {oneSided && <Note>This is enough to show that it works. If it does not, it may end unclear: a firm “stop” takes about {m(STOP_FLOOR * targetCost)}, because you can afford to pay so much for one {model.event.one}.</Note>}
           {!effort && w.monthlyBudget > 0 && limit > w.monthlyBudget && <Note kind="warn">The cap is above your monthly budget of {m(w.monthlyBudget)}.</Note>}
           {tried && errors.full && <Note kind="bad">{errors.full}</Note>}
           <div className="flex flex-wrap gap-3"><Button type="submit">Start the bet</Button><ButtonLink look="plain" href="/app/bets">Cancel</ButtonLink></div>

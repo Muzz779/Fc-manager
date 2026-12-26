@@ -25,10 +25,19 @@ export interface ChannelDef {
   prior?: (model: ModelId, variant?: string) => FunnelPrior | undefined;
   /** Are these people looking for you, or did you interrupt them? */
   mood?: "searching" | "browsing";
+  /**
+   * How much less often these visitors act than Meta's, where nobody publishes a figure. Our own
+   * judgement, stated on /how-it-decides. The price is in US dollars.
+   */
+  colder?: (model: ModelId, price: number) => number;
   /** Only offered to these variants, where the channel makes no sense for the rest. */
   only?: Partial<Record<ModelId, string[]>>;
   source?: string;
 }
+
+/** TikTok sells on impulse. Past this price, in US dollars, people stop and think. */
+export const IMPULSE_PRICE = 50;
+export const UNPROVEN = 0.75;
 
 const guess = (low: number, mid: number, high: number): Prior => ({
   low, mid, high, good: mid * 0.7, source: "estimate",
@@ -94,6 +103,7 @@ export const CHANNELS: ChannelDef[] = [
       "Film on a phone. Polished ads get skipped.",
     ],
     minDays: 7, hours: 8, utm: { source: "tiktok", medium: "paid_social" },
+    colder: (model, price) => UNPROVEN * (model === "store" ? Math.sqrt(Math.min(1, IMPULSE_PRICE / price)) : 1),
     prior: (model, variant) =>
       model === "mobile"
         ? { cpi: { ...cpiPrior(variant), low: cpiPrior(variant).low * 0.8, high: cpiPrior(variant).high * 1.2 } }
@@ -111,6 +121,7 @@ export const CHANNELS: ChannelDef[] = [
       "Run one ad per subreddit so you can see which works.",
     ],
     minDays: 7, hours: 4, utm: { source: "reddit", medium: "paid_social" },
+    colder: () => UNPROVEN,
     prior: () => ({ cpc: guess(0.35, 1, 3) }),
   },
   {
@@ -276,4 +287,16 @@ export const channelsFor = (model: ModelId, variant?: string) =>
     const only = c.only?.[model];
     return c.models.includes(model) && (!only || (!!variant && only.includes(variant)));
   });
+/** What usually moves a game, most useful first. Other businesses start with whatever takes least time. */
+const ORDER: Partial<Record<ModelId, ChannelId[]>> = {
+  steam: ["store-listing", "steam-festival", "creators", "communities", "short-video", "email"],
+  mobile: ["store-listing", "short-video", "creators", "communities", "email"],
+};
+/** Unpaid channels in the order to try them. Tests that need more than six weeks of the owner's hours go last. */
+export function effortFor(model: ModelId, variant: string | undefined, weeklyHours: number): ChannelDef[] {
+  const order = ORDER[model] ?? [];
+  const rank = (c: ChannelDef) => { const i = order.indexOf(c.id); return i < 0 ? order.length : i; };
+  const long = (c: ChannelDef) => Number(c.hours > weeklyHours * 6);
+  return channelsFor(model, variant).filter((c) => c.kind === "effort").sort((x, y) => long(x) - long(y) || rank(x) - rank(y) || x.hours - y.hours);
+}
 export const channelWhy = (c: ChannelDef, model: ModelId) => c.why[model] ?? c.why.all ?? "";

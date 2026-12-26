@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import pg from "pg";
 import { openExample } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
@@ -246,4 +247,102 @@ test("the account endpoints refuse oversized requests and passwordless deletion"
   expect(await post("sign-up/email", { email: address("big"), password: PASSWORD, name: "x".repeat(50_000) })).toBe(413);
   expect(await post("delete-user", {})).toBe(400);
   expect(await page.evaluate(async () => (await fetch("/api/sync")).status)).toBe(200);
+});
+
+test("signing out in one tab is noticed by the other, and nothing comes back", async ({ browser }) => {
+  const context = await browser.newContext();
+  const one = await context.newPage();
+  await start(one, "Shared Screen");
+  await join(one, address("tabs"), "Create account");
+  await saved(one);
+  const two = await context.newPage();
+  await two.goto("/app");
+  await expect(two.locator("select").first()).toContainText("Shared Screen");
+  await one.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(one.getByText("Signed out", { exact: true })).toBeVisible();
+  await expect(two.locator("body")).not.toContainText("Shared Screen");
+  await two.evaluate(() => window.dispatchEvent(new Event("online")));
+  await two.waitForTimeout(3000);
+  expect(await two.evaluate(() => localStorage.getItem("thresh-v1"))).not.toContain("Shared Screen");
+});
+
+test("a deletion does not take newer work from another device with it", async ({ browser }) => {
+  const email = address("del");
+  const one = await device(browser), two = await device(browser);
+  await start(one, "Twice Loved");
+  await join(one, email, "Create account");
+  await saved(one);
+  await two.goto("/app");
+  await join(two, email, "Sign in");
+  await expect(two.locator("select").first()).toContainText("Twice Loved");
+  // One loses its connection and deletes. Two carries on working.
+  await one.context().setOffline(true);
+  await one.getByRole("button", { name: "Delete Twice Loved" }).click();
+  await one.getByRole("button", { name: "Delete it" }).click();
+  await two.getByLabel("What do you sell?").fill("Work done meanwhile");
+  await two.getByLabel("What do you sell?").blur();
+  await expect.poll(async () => (await rows(two))[0]?.data.offer).toBe("Work done meanwhile");
+  await one.context().setOffline(false);
+  await expect(one.getByText(/was changed on another device after you deleted it/)).toBeVisible({ timeout: 15_000 });
+  expect((await rows(two))[0].data.offer).toBe("Work done meanwhile");
+});
+
+test("a business deleted and made again elsewhere is not mistaken for the old copy", async ({ browser }) => {
+  const page = await device(browser);
+  await start(page, "Phoenix");
+  await join(page, address("seq"), "Create account");
+  await saved(page);
+  const got = await page.evaluate(async () => {
+    const row = (await (await fetch("/api/sync")).json()).changed[0];
+    await fetch(`/api/sync/${row.id}?version=${row.version}`, { method: "DELETE" });
+    const put = await fetch(`/api/sync/${row.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ baseVersion: 0, data: row.data }) });
+    const again = (await put.json()).version;
+    const stale = await fetch(`/api/sync/${row.id}?version=${row.version}`, { method: "DELETE" });
+    return { before: row.version, again, stale: stale.status };
+  });
+  expect(got.again).toBeGreaterThan(got.before);
+  expect(got.stale).toBe(409);
+});
+
+test("a lapsed session is explained, and work moves to a new account only when asked", async ({ browser }) => {
+  for (const bring of [false, true]) {
+    const page = await device(browser);
+    await start(page, "Carry Me");
+    await join(page, address("old"), "Create account");
+    await saved(page);
+    expect(await signOutElsewhere(page)).toBe(200);
+    await page.reload();
+    await expect(page.getByText(/belongs to the account that was signed in here/)).toBeVisible();
+    if (bring) await page.getByRole("checkbox", { name: /Copy the businesses/ }).check();
+    await join2(page, address("new"));
+    await expect(page.getByText(/Signed in as/)).toBeVisible();
+    await expect.poll(async () => (await rows(page)).length).toBe(bring ? 1 : 0);
+  }
+});
+async function join2(page: Page, email: string) {
+  const box = page.locator("#account");
+  await box.getByLabel("Email").fill(email);
+  await box.getByLabel("Password").fill(PASSWORD);
+  await box.getByRole("button", { name: "Create account" }).click();
+}
+
+test("a session used after a day gets a fresh cookie, and big or broken text is handled", async ({ browser }) => {
+  const page = await device(browser);
+  await start(page, "Long Stay");
+  await join(page, address("long"), "Create account");
+  await saved(page);
+  const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL });
+  await pool.query(`update session set "expiresAt" = now() + interval '20 days' where "userId" = (select id from "user" order by "createdAt" desc limit 1)`);
+  await pool.end();
+  const res = await page.context().request.get("/api/me");
+  expect(res.headers()["set-cookie"] ?? "").toContain("session_token");
+  const out = await page.evaluate(async () => {
+    const row = (await (await fetch("/api/sync")).json()).changed[0];
+    const put = async (data: unknown) => (await fetch(`/api/sync/${row.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ baseVersion: row.version, data }) }));
+    const big = await put({ ...row.data, junk: "x".repeat(4_300_000) });
+    return { big: big.status, why: (await big.json()).error, odd: (await put({ ...row.data, offer: "half \ud83d nul \u0000" })).status };
+  });
+  expect(out.big).toBe(413);
+  expect(out.why).toContain("too big to save");
+  expect(out.odd).toBe(200);
 });

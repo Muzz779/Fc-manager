@@ -59,10 +59,15 @@ export const Select = ({ className, children, ...rest }: SelectHTMLAttributes<HT
   </div>
 );
 
-/** Reads "1 200,50", "1,200.50" and "1200.5" alike, and only reports numbers. */
-export function readNumber(raw: string): number | null {
+/**
+ * Reads "1 200,50", "1,200.50" and "1200.5" alike, and only reports numbers. "1.500" is fifteen
+ * hundred, as half of Europe writes it: nobody types a price or a head count to three decimals.
+ * Percentages do go that fine, so there it stays one and a half.
+ */
+export function readNumber(raw: string, percent = false): number | null {
   let s = raw.replace(/[^\d.,-]/g, "");
   if (!/\d/.test(s)) return null;
+  if (percent ? /^-?\d{1,3}(\.\d{3}){2,}$/.test(s) : /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   const comma = s.lastIndexOf(",");
   const dot = s.lastIndexOf(".");
   if (comma > dot && !/^-?\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
@@ -97,7 +102,7 @@ export function NumberInput({ value, onValue, unit, percent, min = 0, max, class
         value={draft ?? shown}
         onChange={(e) => {
           setDraft(e.target.value);
-          const n = readNumber(e.target.value);
+          const n = readNumber(e.target.value, percent);
           if (n === null) return onValue(null);
           let v = percent ? n / 100 : n;
           v = Math.max(min, Math.min(top, v));

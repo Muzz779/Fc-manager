@@ -5,7 +5,8 @@ import { db } from "@/server/db";
 import { give, readJson, safe, sameOrigin, say } from "@/server/http";
 import { allow } from "@/server/limit";
 
-const MAX_BYTES = 2_000_000;
+/** Vercel turns away anything over 4.5 MB before it gets here. */
+const MAX_BYTES = 4_200_000;
 const MAX_WORKSPACES = 50;
 const bodySchema = z.object({ baseVersion: z.number().int().min(0), data: workspaceSchema });
 
@@ -17,11 +18,15 @@ async function enter(req: Request) {
   return { user };
 }
 
-/** Saves only if the account copy is the one the device started from. Otherwise returns what is there. */
+/**
+ * Saves only if the account copy is the one the device started from. Otherwise returns what is there.
+ * Versions come from one sequence, so a business deleted and made again never reuses a number that
+ * another device still remembers.
+ */
 export const PUT = safe(async (req: Request, { params }: RouteContext<"/api/sync/[id]">) => {
   const { user, res } = await enter(req);
   if (!user) return res;
-  const body = await readJson(req, MAX_BYTES);
+  const body = await readJson(req, MAX_BYTES, "This business has grown too big to save to an account. Download a backup, then delete bets you no longer need.");
   if (!body.ok) return body.res;
   const { id } = await params;
   const parsed = bodySchema.safeParse(body.data);
@@ -30,7 +35,7 @@ export const PUT = safe(async (req: Request, { params }: RouteContext<"/api/sync
 
   if (baseVersion === 0) {
     const { rows } = await db().query<{ version: number }>(
-      `insert into workspace (user_id, id, data) select $1, $2, $3
+      `insert into workspace (user_id, id, data, version) select $1, $2, $3, nextval('workspace_version_seq')
        where (select count(*) from workspace where user_id = $1) < $4
        on conflict (user_id, id) do nothing returning version`,
       [user.id, id, JSON.stringify(data), MAX_WORKSPACES],
@@ -38,7 +43,7 @@ export const PUT = safe(async (req: Request, { params }: RouteContext<"/api/sync
     if (rows[0]) return give(rows[0]);
   } else {
     const { rows } = await db().query<{ version: number }>(
-      "update workspace set data = $3, version = version + 1, updated_at = now() where user_id = $1 and id = $2 and version = $4 returning version",
+      "update workspace set data = $3, version = nextval('workspace_version_seq'), updated_at = now() where user_id = $1 and id = $2 and version = $4 returning version",
       [user.id, id, JSON.stringify(data), baseVersion],
     );
     if (rows[0]) return give(rows[0]);
@@ -51,6 +56,13 @@ export const PUT = safe(async (req: Request, { params }: RouteContext<"/api/sync
 export const DELETE = safe(async (req: Request, { params }: RouteContext<"/api/sync/[id]">) => {
   const { user, res } = await enter(req);
   if (!user) return res;
-  await db().query("delete from workspace where user_id = $1 and id = $2", [user.id, (await params).id]);
+  const { id } = await params;
+  // 0 means this device never saw a saved copy, only its own upload on the way.
+  const version = Number(new URL(req.url).searchParams.get("version") ?? 0);
+  if (!Number.isSafeInteger(version) || version < 0) return say(400, "That version could not be read.");
+  const { rowCount } = await db().query("delete from workspace where user_id = $1 and id = $2 and ($3::bigint = 0 or version = $3::bigint)", [user.id, id, version]);
+  if (rowCount) return give({ ok: true });
+  const { rows } = await db().query("select version, data from workspace where user_id = $1 and id = $2", [user.id, id]);
+  if (rows[0]) return give(rows[0], 409);
   return give({ ok: true });
 });

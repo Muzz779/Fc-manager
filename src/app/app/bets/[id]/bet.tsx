@@ -13,6 +13,7 @@ import { channelById } from "@/lib/engine/channels";
 import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR, type VerdictKind } from "@/lib/engine/verdict";
 import { count, number, outOf50, shortDate, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
+import { movedNote } from "@/lib/today";
 import { MAX_ENTRIES, judgeBet, needsPrice, newId, today, type Bet, type BetEntry } from "@/lib/workspace";
 
 /** Pass the business when the change can come late, as an Undo does. */
@@ -39,6 +40,8 @@ function Detail({ bet }: { bet: Bet }) {
   const [ending, setEnding] = useState(false);
   const [importing, setImporting] = useState(false);
   const channel = channelById(bet.channel);
+  const effort = channel.kind === "effort";
+  const weeks = count(Math.round(channel.minDays / 7), "week", "weeks");
   const ended = bet.status === "ended";
   const kind: VerdictKind = ended ? bet.outcome ?? "unclear" : v.kind;
   const { one, many } = model.event;
@@ -48,16 +51,18 @@ function Detail({ bet }: { bet: Bet }) {
   const say: Record<VerdictKind, { title: string; text: string }> = {
     waiting: unpriced ? { title: "No verdict without a cost", text: t.hours > 0
       ? `You logged ${count(t.conversions, one, many)} for ${count(t.hours, "hour", "hours")} of work, but an hour of your time is priced at zero. Give it a price and the verdict appears.`
-      : `You logged ${count(t.conversions, one, many)} and nothing they cost. Add the money or hours behind them and the verdict appears.` } : { title: "Waiting for results", text: `Log what you spend and what comes back. Once a week is enough. The verdict needs about ${m(STOP_FLOOR * bet.targetCost)} of evidence before it will say stop.` },
-    scale: { title: "This one works. Put more in.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(bet.targetCost)}. ${channel.kind === "paid" ? "Raise the daily budget by about a fifth, wait a week, and check again. Doubling it overnight usually breaks it." : "Give it about a fifth more time each week, and check it still works. Free channels run out of easy wins before paid ones do."}` },
-    stop: { title: "Stop this one", text: `There is at least a 90% chance that one ${one} really costs more than your limit of ${m(bet.targetCost)}. More money will not change that. A different idea might.` },
+      : `You logged ${count(t.conversions, one, many)} and nothing they cost. Add the money or hours behind them and the verdict appears.` } : { title: "Waiting for results", text: `Log what you spend and what comes back. Once a week is enough. The verdict needs about ${m(STOP_FLOOR * v.limit)} of evidence before it will say stop.${effort ? ` This kind of work also needs about ${weeks} to show.` : ""}` },
+    scale: v.short ? { title: "It works. Run it for longer.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(v.limit)}. But the cap was used up in ${count(t.days, "day", "days")}, so you have not seen a whole week. Start it again at the same daily budget for a full week before you raise it.` } : { title: "This one works. Put more in.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(v.limit)}. ${channel.kind === "paid" ? "Raise the daily budget by about a fifth, wait a week, and check again. Doubling it overnight usually breaks it." : "Give it about a fifth more time each week, and check it still works. Free channels run out of easy wins before paid ones do."}` },
+    stop: { title: "Stop this one", text: `There is at least a 90% chance that one ${one} really costs more than your limit of ${m(v.limit)}. ${effort ? "More hours" : "More money"} will not change that. A different idea might.` },
     unclear: { title: "Too close to call", text: `You reached the limit without a clear answer. Treat it as a no unless you can name one thing you would change, then test that as a new bet.` },
     keep: {
-      title: v.holdUp ? "Looking good. Do not touch it yet." : "Keep it running",
-      text: v.holdUp === "days" ? `The numbers are there, but it has run ${count(t.days, "day", "days")}. Give it ${MIN_DAYS_TO_SCALE} so weekdays and weekends both count.`
+      title: v.holdUp === "time" ? "Too soon to judge" : v.holdUp ? "Looking good. Do not touch it yet." : "Keep it running",
+      text: v.holdUp === "time" ? `Little has come back so far, and that is normal. ${channel.name} needs about ${weeks} before the results mean anything.${t.cost >= bet.cap ? " You have put in everything you allowed, so stop adding hours and only log what comes back." : ""}`
+        : v.holdUp === "days" ? `The numbers are there, but it has run ${count(t.days, "day", "days")}. Give it ${MIN_DAYS_TO_SCALE} so weekdays and weekends both count.`
         : v.holdUp === "conversions" ? `It is cheap so far, on only ${count(t.conversions, one, many)}. Wait for ${MIN_CONVERSIONS_TO_SCALE}, because a lucky start looks exactly like this.`
-          : v.moreSpend && t.cost + v.moreSpend <= bet.cap ? `Too early to call. At this pace, about ${m(tidy(v.moreSpend))} more should settle it. Changing the ad now means starting the test again.`
-            : `Too early to call, and at this pace the cap of ${m(bet.cap)} may arrive before an answer does. Leave it alone until then.`,
+          : v.moreSpend && t.cost + v.moreSpend <= bet.cap ? `Too early to call. At this pace, about ${m(tidy(v.moreSpend))} more should settle it. ${effort ? "Keep doing the same thing, or you will not know what worked." : "Changing the ad now means starting the test again."}`
+            : v.moreSpend === null && effort && t.cost < bet.cap ? `Too early to call. Keep doing the same thing, and log the hours and what comes back once a week.`
+              : `Too early to call, and at this pace the cap of ${m(bet.cap)} may arrive before an answer does. Leave it alone until then.`,
     },
   };
 
@@ -71,16 +76,17 @@ function Detail({ bet }: { bet: Bet }) {
 
       <section aria-labelledby="verdict" className="panel grid gap-x-12 gap-y-7 p-5 sm:p-8 lg:grid-cols-[1fr_1.25fr]">
         <div>
-          <VerdictWord kind={kind} unpriced={unpriced} />
+          <VerdictWord kind={kind} short={!ended && v.short} unpriced={unpriced} />
           <h2 id="verdict" className="type-title mt-4">{ended ? { scale: "It worked", stop: "It did not work", unclear: "It ended unclear", keep: "", waiting: "" }[kind] : say[kind].title}</h2>
           <p className="mt-3 text-[1.0625rem] text-soft">
-            {ended ? `${count(t.conversions, one, many)} for ${m(t.cost)}${v.observedCost ? `, ${m(v.observedCost)} each` : ""}, against a limit of ${m(bet.targetCost)}.` : say[kind].text}
+            {ended ? `${count(t.conversions, one, many)} for ${m(t.cost)}${v.observedCost ? `, ${m(v.observedCost)} each` : ""}, against a limit of ${m(v.limit)}.` : say[kind].text}
           </p>
+          {!ended && v.moved && <Note kind="warn" className="mt-4">{movedNote(bet, v, one, w.currency)} This bet is now judged against the lower figure. <Link href="/app/numbers" className="underline">Check your numbers</Link>.</Note>}
           {freeTime && !unpriced && <Note kind="warn" className="mt-4">You logged hours, but your time is priced at zero, so this bet looks free. <Link href="/app/numbers" className="underline">Set what an hour is worth</Link>.</Note>}
           {!ended ? (
             <div className="no-print mt-6 flex flex-wrap gap-3">
               {unpriced && t.hours > 0 && <ButtonLink href="/app/numbers#means">Price your time</ButtonLink>}
-              {kind === "scale" && <ButtonLink href={`/app/bets/new?channel=${bet.channel}&cap=${tidy(bet.cap * 1.5)}`}>Start a bigger bet</ButtonLink>}
+              {kind === "scale" && <ButtonLink href={`/app/bets/new?channel=${bet.channel}&cap=${v.short ? bet.cap : tidy(bet.cap * 1.5)}`}>{v.short ? "Run it again" : "Start a bigger bet"}</ButtonLink>}
               <Button look={kind === "stop" || kind === "unclear" ? "main" : "plain"} onClick={() => setEnding(true)}>End this bet</Button>
             </div>
           ) : bet.lesson ? (
@@ -91,8 +97,8 @@ function Detail({ bet }: { bet: Bet }) {
           {t.cost > 0 ? (
             <>
               <h3 className="mb-3 font-[650]">What one {one} really costs, in 50 equally likely cases</h3>
-              <Grains values={v.grains} mark={bet.targetCost} good="below" floor={0} format={m} height={170} markLabel={`Your limit, ${m(bet.targetCost)}`}
-                goodLabel="within your limit" badLabel="over it" summary={`${outOf50(v.probGood)} of 50 equally likely true costs are within your limit of ${m(bet.targetCost)}. The likely range is ${m(v.costPerEvent.low)} to ${m(v.costPerEvent.high)}.`} />
+              <Grains values={v.grains} mark={v.limit} good="below" floor={0} format={m} height={170} markLabel={`Your limit, ${m(v.limit)}`}
+                goodLabel="within your limit" badLabel="over it" summary={`${outOf50(v.probGood)} of 50 equally likely true costs are within your limit of ${m(v.limit)}. The likely range is ${m(v.costPerEvent.low)} to ${m(v.costPerEvent.high)}.`} />
               <GrainTable values={v.grains} format={m} what={`Likely true cost of one ${one}`} />
             </>
           ) : (
@@ -117,9 +123,9 @@ function Detail({ bet }: { bet: Bet }) {
       <section aria-labelledby="log" className="mt-12">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="log" className="type-head">Results</h2>
-          {!ended && <Button look="plain" small className="no-print" onClick={() => setImporting(true)}>Import from Google or Meta</Button>}
+          {!ended && !effort && <Button look="plain" small className="no-print" onClick={() => setImporting(true)}>Import from Google or Meta</Button>}
         </div>
-        {!ended && <LogForm bet={bet} effort={channel.kind === "effort"} />}
+        {!ended && <LogForm bet={bet} effort={effort} />}
         <EntryTable bet={bet} />
       </section>
 
@@ -134,8 +140,8 @@ function Detail({ bet }: { bet: Bet }) {
         <p className="type-small mt-2 text-soft">Its results will stop shaping your forecast.</p>
       </div>
 
-      <EndDialog bet={bet} outcome={ended ? kind : v.kind} open={ending} onClose={() => setEnding(false)} />
-      <CsvImport open={importing} onClose={() => setImporting(false)} eventMany={many} onRows={(rows) => {
+      <EndDialog bet={bet} paid={!effort} outcome={ended ? kind : v.kind} open={ending} onClose={() => setEnding(false)} />
+      <CsvImport open={importing} onClose={() => setImporting(false)} eventMany={many} currency={w.currency} fx={w.fx} onRows={(rows) => {
         const days = new Set(rows.map((r) => r.date));
         const ids = new Set(rows.map((r) => `day-${r.date}`));
         const replaced = bet.entries.filter((e) => days.has(e.date));
@@ -220,7 +226,7 @@ function EntryTable({ bet }: { bet: Bet }) {
   );
 }
 
-function EndDialog({ bet, outcome, open, onClose }: { bet: Bet; outcome: VerdictKind; open: boolean; onClose: () => void }) {
+function EndDialog({ bet, paid, outcome, open, onClose }: { bet: Bet; paid: boolean; outcome: VerdictKind; open: boolean; onClose: () => void }) {
   const [lesson, setLesson] = useState(bet.lesson ?? "");
   const toast = useToast();
   const already = bet.status === "ended";
@@ -236,7 +242,7 @@ function EndDialog({ bet, outcome, open, onClose }: { bet: Bet; outcome: Verdict
       }}>
         {!already && (
           <p className="mb-5">
-            It will be recorded as {{ scale: "a bet that worked", stop: "a bet that did not work", unclear: "unclear, because the results do not settle it either way" }[final]}. Remember to switch it off in the ad account as well. Thresh cannot do that for you.
+            It will be recorded as {{ scale: "a bet that worked", stop: "a bet that did not work", unclear: "unclear, because the results do not settle it either way" }[final]}.{paid && " Remember to switch it off in the ad account as well. Thresh cannot do that for you."}
           </p>
         )}
         <Field label="What would you tell yourself before starting?" help="One line. The next forecast uses the numbers, but only you know the reason." optional>

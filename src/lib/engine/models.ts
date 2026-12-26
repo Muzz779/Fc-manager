@@ -11,6 +11,8 @@ export interface Prior extends Range {
   good: number;
   source: string;
   note?: string;
+  /** Taken from other industries, because this one has no published figure. */
+  borrowed?: boolean;
 }
 
 export interface StageDef {
@@ -287,7 +289,7 @@ export const MODELS: Record<ModelId, ModelDef> = {
           title: "Turn more wishlists into sales",
           steps: [
             "Put a demo out early and watch median playtime. Gold-tier games reach about 38 minutes.",
-            "Launch with a discount so every wishlister gets an email from Steam.",
+            "Release with a live wishlist: Steam emails everyone on it that day, with or without a discount. Later sales only trigger an email at 20% off or more.",
             "Fix the top three complaints from demo players before launch. Over-performing games had a median score of 91%, under-performing ones 67%.",
           ],
         },
@@ -509,12 +511,22 @@ export function googlePrior(variant?: string): FunnelPrior {
 }
 
 export function metaLeadsPrior(variant?: string): FunnelPrior {
-  const own = industryById(variant)?.metaLeads;
-  const m = own ?? META_LEADS_ALL;
-  const cvr = m.cpc / m.cpl;
+  const industry = industryById(variant);
+  const own = industry?.metaLeads;
+  if (own || !industry) {
+    const m = own ?? META_LEADS_ALL;
+    const cvr = m.cpc / m.cpl;
+    return {
+      cpc: { ...spread(m.cpc, 0.55, 1.8), good: m.cpc * 0.7, source: "wordstream-meta-2026", note: SPREAD_NOTE },
+      convert: { ...spread(cvr, 0.4, 1.9), good: cvr * 1.6, source: "wordstream-meta-2026", note: "Worked back from the reported cost per lead." },
+    };
+  }
+  // A lawyer's enquiry is dear on Google and will be dear here too, so scale the average the same way.
+  const cpl = META_LEADS_ALL.cpl * (industry.google.cpl / GOOGLE_ALL.cpl);
+  const cvr = Math.min(0.5, META_LEADS_ALL.cpc / cpl);
   return {
-    cpc: { ...spread(m.cpc, 0.55, 1.8), good: m.cpc * 0.7, source: "wordstream-meta-2026", note: own ? SPREAD_NOTE : "Too few campaigns in your industry, so this is the average of all industries." },
-    convert: { ...spread(cvr, 0.4, 1.9), good: cvr * 1.6, source: "wordstream-meta-2026", note: "Worked back from the reported cost per lead." },
+    cpc: { ...spread(META_LEADS_ALL.cpc, 0.45, 2.2), good: META_LEADS_ALL.cpc * 0.7, source: "wordstream-meta-2026", borrowed: true, note: "The report had too few campaigns in your industry. This is the average of all industries." },
+    convert: { ...spread(cvr, 0.33, 2.2), good: Math.min(0.6, cvr * 1.6), source: "wordstream-meta-2026", borrowed: true, note: "No figure for your industry. This is the average of all industries, adjusted by how dear an enquiry is in yours on Google." },
   };
 }
 

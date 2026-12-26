@@ -1,10 +1,10 @@
-import { channelById, channelsFor, channelWhy } from "./engine/channels";
-import { resolveStages, unknowns, type Mood } from "./engine/forecast";
-import { STEAM_EVENTS, daysBetween, schedule } from "./engine/launch";
+import { channelById, channelWhy } from "./engine/channels";
+import { goodGrains, resolveStages, unknowns, type Mood } from "./engine/forecast";
+import { STEAM_EVENTS, daysBetween, openTasks } from "./engine/launch";
 import { MODELS } from "./engine/models";
 import { bottleneck, buildPlan, type Plan } from "./engine/plan";
 import { count, money, number, percent, shortDate } from "./format";
-import { judgeBet, learnedByChannel, needsPrice, toBusiness, type Workspace } from "./workspace";
+import { judgeBet, learnedByChannel, needsPrice, stoppedChannels, toBusiness, type Bet, type Judged, type Workspace } from "./workspace";
 
 export interface NextStep {
   id: string;
@@ -18,10 +18,15 @@ export interface NextStep {
 
 /** Raise spend by a fifth at a time: larger jumps reset what the ad platform has learned. */
 export const SCALE_STEP = 0.2;
-const STALE_DAYS = 4;
+/** Logging once a week is what we ask for. Slow, unpaid work gets two. */
+const staleAfter = (bet: Bet) => (channelById(bet.channel).minDays >= 28 ? 14 : 7);
+
+/** Said wherever a bet is held to a lower limit than the one agreed. */
+export const movedNote = (bet: Bet, v: Judged, one: string, currency: string) =>
+  `Your numbers have changed since you started. One ${one} may now cost ${money(v.limit, currency)}, not ${money(bet.targetCost, currency)}.`;
 
 export const planFor = (w: Workspace): Plan =>
-  buildPlan(toBusiness(w), w.monthlyBudget, w.weeklyHours, learnedByChannel(w));
+  buildPlan(toBusiness(w), w.monthlyBudget, w.weeklyHours, learnedByChannel(w), stoppedChannels(w));
 
 /**
  * What the owner's own paid bets say about clicks turning into enquiries, orders or sign-ups, when
@@ -58,20 +63,25 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
   const running = w.bets.filter((b) => b.status === "running");
   // Losing money comes before making more of it.
   const rank = { stop: 0, scale: 1, unclear: 2, keep: 3, waiting: 4 };
-  const judged = running.map((bet) => ({ bet, v: judgeBet(bet, w) })).sort((a, b) => rank[a.v.kind] - rank[b.v.kind]);
+  const judged = running.map((bet) => ({ bet, v: judgeBet(bet, w, day) })).sort((a, b) => rank[a.v.kind] - rank[b.v.kind]);
 
   for (const { bet, v } of judged) {
     const href = `/app/bets/${bet.id}`;
     const so = `${count(v.totals.conversions, event.one, event.many)} for ${m(v.totals.cost)}`;
+    const moved = v.moved ? ` ${movedNote(bet, v, event.one, w.currency)}` : "";
+    const paid = channelById(bet.channel).kind === "paid";
     if (v.kind === "stop") {
       steps.push({ id: `stop-${bet.id}`, urgent: true, href, cta: "Review and stop", title: `Stop “${bet.name}”`,
-        why: `${so}, against a limit of ${m(bet.targetCost)} each. Stopping now keeps ${m(Math.max(0, bet.cap - v.totals.cost))} for something else.` });
+        why: `${so}, against a limit of ${m(v.limit)} each.${moved} Stopping now keeps ${m(Math.max(0, bet.cap - v.totals.cost))} for something else.` });
+    } else if (v.kind === "scale" && v.short) {
+      steps.push({ id: `extend-${bet.id}`, urgent: true, href, cta: "Open the bet", title: `“${bet.name}” works. Run it for longer`,
+        why: `${so}, well inside your limit of ${m(v.limit)}. But the cap was used up in ${count(v.totals.days, "day", "days")}, so you have not seen a whole week. Run it again at the same daily budget before you raise it.` });
     } else if (v.kind === "scale") {
       steps.push({ id: `scale-${bet.id}`, urgent: true, href, cta: "Open the bet", title: `Put more into “${bet.name}”`,
-        why: `${so}. It beats your limit of ${m(bet.targetCost)} with at least 90% certainty. ${channelById(bet.channel).kind === "paid" ? "Raise the daily budget by a fifth." : "Give it about a fifth more time each week."}` });
+        why: `${so}. It beats your limit of ${m(v.limit)} with at least 90% certainty. ${paid ? "Raise the daily budget by a fifth." : "Give it about a fifth more time each week."}` });
     } else if (v.kind === "unclear") {
       steps.push({ id: `decide-${bet.id}`, urgent: true, href, cta: "Close it", title: `“${bet.name}” has reached its cap`,
-        why: `${so}. That is not enough to call it. End it, write down what you saw, and only repeat it if you change something.` });
+        why: `${so}. That is not enough to call it. End it, write down what you saw, and only repeat it if you change something.${moved}` });
     }
   }
   for (const { bet, v } of judged) {
@@ -84,9 +94,9 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
       continue;
     }
     const since = daysBetween(v.totals.last ?? bet.start, day);
-    if (since >= STALE_DAYS) {
+    if (since > staleAfter(bet)) {
       steps.push({ id: `log-${bet.id}`, urgent: true, href: `/app/bets/${bet.id}`, cta: "Add results", title: `Add results for “${bet.name}”`,
-        why: `Nothing logged for ${count(since, "day", "days")}. A bet nobody checks is just spending.` });
+        why: `Nothing logged for ${count(since, "day", "days")}. ${channelById(bet.channel).kind === "paid" ? "A bet nobody checks is just spending." : "Add the hours and what came back. If you have stopped, end it and say why."}` });
     }
   }
   const noLesson = w.bets.find((b) => b.status === "ended" && !b.lesson?.trim());
@@ -96,17 +106,21 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
   }
 
   if (!running.length) {
-    const best = plan.paid[0];
+    const { pick } = plan;
     const tried = new Set(w.bets.map((b) => b.channel));
-    const easy = plan.effort.find((c) => !tried.has(c.id)) ?? channelsFor(w.model, w.variant).find((c) => c.kind === "effort")!;
-    if (plan.stance === "fix-first" || !best || plan.affordable < 1) {
-      steps.push({ id: "first-bet", href: `/app/bets/new?channel=${easy.id}`, cta: "Set it up", title: easy.name,
-        why: plan.stance === "fix-first"
-          ? `At today's numbers ads would probably lose money, so start with something that costs hours. ${channelWhy(easy, w.model)}`
-          : `A fair ad test would cost about ${m(plan.testBudget)}, more than your monthly budget. Start with something that costs hours. ${channelWhy(easy, w.model)}` });
-    } else {
-      steps.push({ id: "first-bet", href: `/app/bets/new?channel=${best.channel.id}`, cta: "Set up the bet", title: `Test ${best.channel.name}`,
-        why: `It has the best odds of the paid options. A fair test costs about ${m(plan.testBudget)}. ${channelWhy(best.channel, w.model)}` });
+    const easy = plan.effort.find((c) => !tried.has(c.id)) ?? plan.effort.find((c) => !stoppedChannels(w).has(c.id)) ?? plan.effort[0];
+    const left = w.monthlyBudget - monthSpend(w, day);
+    const instead = `Start with something that costs hours. ${channelWhy(easy, w.model)}`;
+    const hours = (why: string) => steps.push({ id: "first-bet", href: `/app/bets/new?channel=${easy.id}`, cta: "Set it up", title: easy.name, why: `${why} ${instead}` });
+    if (pick.stopped) hours("Every paid channel that fits you has been tried, and your last bet on each one did not work.");
+    else if (plan.stance === "fix-first") hours("At today's numbers ads would probably lose money.");
+    else if (plan.testBudget > w.monthlyBudget) hours(`A fair ad test would cost about ${m(plan.testBudget)}, more than your monthly budget.`);
+    else if (plan.testBudget > left) hours(`A fair ad test costs about ${m(plan.testBudget)}, and you have ${m(Math.max(0, left))} left this month. Keep that for next month.`);
+    else {
+      const gave = plan.paid.filter((p) => p.stopped).map((p) => p.channel.name);
+      const odds = goodGrains(pick.forecast);
+      steps.push({ id: "first-bet", href: `/app/bets/new?channel=${pick.channel.id}`, cta: "Set up the bet", title: `Test ${pick.channel.name}`,
+        why: `${gave.length ? `You stopped ${gave.join(" and ")}, so this is the best paid option left.` : "It is the best of the paid options."} A fair test costs about ${m(plan.testBudget)}.${plan.stance === "careful" ? ` Go in with your eyes open: only ${odds} of 50 such tests make money.` : ""} ${channelWhy(pick.channel, w.model)}` });
     }
   }
 
@@ -121,16 +135,19 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
     steps.push({ id: `leak-${leak.key}`, href: "/app/forecast#leaks", cta: "See how", title: leak.def.fix.title,
       why: `Getting “${leak.def.label.toLowerCase()}” to a good level would bring back ${Math.round((leak.gain - 1) * 100)}% more from the same spend. Nothing else on your list does as much.` });
   }
-  const gap = unknowns(toBusiness(w), plan.paid[0]?.channel, learnedByChannel(w)[plan.paid[0]?.channel.id]).find((u) => u.def.scope !== "traffic" && !w.numbers[u.key]?.sure);
+  // Nobody can say how many wishlists turn into sales before the game is out.
+  const out = !!w.launchDate && w.launchDate < day;
+  const gap = unknowns(toBusiness(w), plan.pick.channel, learnedByChannel(w)[plan.pick.channel.id])
+    .find((u) => u.def.scope !== "traffic" && !w.numbers[u.key]?.sure && !(w.model === "steam" && u.key === "close" && !out));
   if (gap && !(seen && gap.key === "convert") && gap.share > 0.15) {
     steps.push({ id: `find-${gap.key}`, href: "/app/numbers", cta: "Add the number", title: `Find out: ${gap.def.ask.charAt(0).toLowerCase()}${gap.def.ask.slice(1)}`,
       why: `${w.numbers[gap.key] ? "You marked this as a guess" : "You have not told us this"}, and it causes ${Math.round(gap.share * 100)}% of the doubt in your forecast. ${gap.def.help}` });
   }
 
   if (w.launchDate) {
-    const due = schedule(w.model, w.launchDate)
+    const due = openTasks(w.model, w.launchDate, w.doneTasks, day)
       .map(({ task: t, date }) => ({ t, date }))
-      .filter(({ t, date }) => !w.doneTasks.includes(t.id) && daysBetween(day, date) <= 7);
+      .filter(({ date }) => daysBetween(day, date) <= 7);
     if (due.length) {
       const [{ t, date }] = due;
       const late = daysBetween(date, day);

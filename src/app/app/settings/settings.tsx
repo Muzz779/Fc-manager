@@ -18,11 +18,13 @@ export function Settings() {
   const [dropping, setDropping] = useState<"held" | "unreadable" | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const patch = (p: Change) => edit(typeof p === "function" ? p : () => p, w?.id);
-  const list = Object.values(workspaces);
+  // The examples can be opened again at any time, so they only count when there is nothing else.
+  const own = Object.values(workspaces).filter((x) => !x.example);
+  const list = own.length ? own : Object.values(workspaces);
 
   async function read(file: File) {
     setImportError(null);
-    if (file.size > 10e6) return setImportError("That file is over 10 MB, so it is not one of our backups.");
+    if (file.size > 100e6) return setImportError("That file is over 100 MB, so it is not one of our backups.");
     let data: unknown;
     try { data = JSON.parse(await file.text()); } catch { return setImportError("That is not a Thresh backup. Look for a file called thresh-backup, ending in .json."); }
     const ok = backupSchema.safeParse(data);
@@ -30,8 +32,8 @@ export function Settings() {
     if (!ok.data.workspaces.length) return setImportError("This backup is empty.");
     const before = useStore.getState().workspaces;
     const clash = ok.data.workspaces.filter((x) => before[x.id]);
-    importAll(ok.data.workspaces.map((x) => ({ ...x, updatedAt: Date.now() })));
-    toast(`Restored ${ok.data.workspaces.map((x) => x.name).join(", ")}`, clash.length ? { label: "Undo", run: () => importAll(clash.map((x) => ({ ...before[x.id], updatedAt: Date.now() }))) } : undefined);
+    importAll(ok.data.workspaces);
+    toast(`Restored ${ok.data.workspaces.map((x) => x.name).join(", ")}`, clash.length ? { label: "Undo", run: () => importAll(clash.map((x) => before[x.id])) } : undefined);
   }
 
   return (
@@ -77,7 +79,7 @@ export function Settings() {
           )}
           {Object.keys(held).length > 0 && (
             <Note kind="warn" className="mt-5">
-              <p><strong>This browser holds work from another account.</strong> It had not been saved when that account was signed out. It comes back when that account signs in here again. Nobody else can open it from Thresh.</p>
+              <p><strong>This browser holds work from another account.</strong> That account was not signed out from here, so its businesses were put aside. They come back when it signs in here again. Nobody else can open it from Thresh.</p>
               <Button look="quiet" small className="mt-2" onClick={() => setDropping("held")}>Remove it</Button>
             </Note>
           )}

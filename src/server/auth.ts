@@ -14,8 +14,16 @@ export const auth = () => (made ??= make());
 
 export async function currentUser(req: Request): Promise<{ id: string; email: string; since: number } | null> {
   if (!cloudOn()) return null;
-  const s = await auth().api.getSession({ headers: req.headers });
+  // Only /api/me can hand the browser a renewed cookie, so nothing else may renew the session behind its back.
+  const s = await auth().api.getSession({ headers: req.headers, query: { disableRefresh: true } });
   return s ? { id: s.user.id, email: s.user.email, since: new Date(s.user.createdAt).getTime() } : null;
+}
+
+/** Who is asking, and the cookie that keeps them signed in for another 30 days when it is due. */
+export async function visitor(req: Request): Promise<{ user: { id: string; email: string } | null; cookies: string[] }> {
+  if (!cloudOn()) return { user: null, cookies: [] };
+  const { headers, response } = await auth().api.getSession({ headers: req.headers, returnHeaders: true });
+  return { user: response && { id: response.user.id, email: response.user.email }, cookies: headers.getSetCookie() };
 }
 
 /**

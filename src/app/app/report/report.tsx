@@ -23,7 +23,7 @@ export function Report() {
     .map((bet) => {
       const t = totals({ ...bet, entries: bet.entries.filter((e) => e.date >= from) }, w.hourlyValue);
       const v = judgeBet(bet, w);
-      return { bet, t, unpriced: needsPrice(v.totals), kind: (bet.status === "ended" ? bet.outcome ?? "unclear" : v.kind) as VerdictKind };
+      return { bet, t, unpriced: needsPrice(v.totals), limit: v.limit, short: v.short && bet.status === "running", kind: (bet.status === "ended" ? bet.outcome ?? "unclear" : v.kind) as VerdictKind };
     })
     .filter((r) => r.t.cost > 0 || needsPrice(r.t))
     .sort((a, b) => b.t.cost - a.t.cost);
@@ -36,7 +36,7 @@ export function Report() {
   const headline = !rows.length ? "" : `${count(sum.won, one, many)} for ${m(sum.cost)}${each ? `, ${each} each` : ""}.${best ? ` “${best.bet.name}” is the one that works.` : " Nothing has proved itself yet."}`;
   const asText = () => [
     `${w.name}: marketing report, ${period}`, "", headline, "",
-    ...rows.map((r) => `- ${r.bet.name} (${channelById(r.bet.channel).name}): ${count(r.t.conversions, one, many)} for ${m(r.t.cost)}. ${r.unpriced ? "Needs a cost before it can be judged" : VERDICT[r.kind].word}.`),
+    ...rows.map((r) => `- ${r.bet.name} (${channelById(r.bet.channel).name}): ${count(r.t.conversions, one, many)} for ${m(r.t.cost)}. ${r.unpriced ? "Needs a cost before it can be judged" : r.short ? "Works so far, run it longer" : VERDICT[r.kind].word}.`),
     ...(lessons.length ? ["", "What we learned", ...lessons.map((r) => `- ${r.bet.lesson}`)] : []),
     "", "Next", ...next.map((s) => `- ${s.title}`),
   ].join("\n");
@@ -60,8 +60,8 @@ export function Report() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.bet.id} className="border-b border-line text-right">
-                      <th scope="row" className="py-3 text-left font-normal"><span className="type-sub block">{r.bet.name}</span><span className="type-small text-soft">{channelById(r.bet.channel).name}{r.bet.status === "ended" ? ", ended" : ""}</span><span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden"><VerdictWord kind={r.kind} unpriced={r.unpriced} /><span className="type-small text-soft">Limit {m(r.bet.targetCost)}</span></span></th>
-                      <td>{m(r.t.cost)}</td><td>{number(r.t.conversions)}</td><td>{r.t.conversions ? m(r.t.cost / r.t.conversions) : "–"}</td><td className="hidden sm:table-cell">{m(r.bet.targetCost)}</td><td className="hidden text-left sm:table-cell"><VerdictWord kind={r.kind} unpriced={r.unpriced} /></td>
+                      <th scope="row" className="py-3 text-left font-normal"><span className="type-sub block">{r.bet.name}</span><span className="type-small text-soft">{channelById(r.bet.channel).name}{r.bet.status === "ended" ? ", ended" : ""}</span><span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden"><VerdictWord kind={r.kind} short={r.short} unpriced={r.unpriced} /><span className="type-small text-soft">Limit {m(r.limit)}</span></span></th>
+                      <td>{m(r.t.cost)}</td><td>{number(r.t.conversions)}</td><td>{r.t.conversions ? m(r.t.cost / r.t.conversions) : "–"}</td><td className="hidden sm:table-cell">{m(r.limit)}</td><td className="hidden text-left sm:table-cell"><VerdictWord kind={r.kind} short={r.short} unpriced={r.unpriced} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -78,7 +78,7 @@ export function Report() {
             <section aria-labelledby="r-next"><h2 id="r-next" className="type-head">What happens next</h2>
               <ol className="mt-3 list-decimal space-y-2.5 pl-5">{next.map((s) => <li key={s.id}><strong>{s.title}.</strong> <span className="text-soft">{s.why}</span></li>)}</ol></section>
           </div>
-          <p className="type-small mt-12 text-soft print:mt-6">“Scale it” and “Stop” mean at least 90% sure, judged against a limit set before the money was spent. Made with Thresh.</p>
+          <p className="type-small mt-12 text-soft print:mt-6">“Scale it” and “Stop” mean at least 90% sure, judged against a limit set before the money was spent, or a lower one if the owner has since corrected their numbers. Made with Thresh.</p>
         </>
       )}
     </>

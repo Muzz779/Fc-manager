@@ -117,6 +117,16 @@ const list: Source[] = [
     caveat: "Valve can move dates. Check the page before you commit a launch to one.",
   },
   {
+    id: "steam-wishlist",
+    title: "Wishlists and the emails they trigger",
+    publisher: "Valve, Steamworks documentation",
+    url: "https://partner.steamgames.com/doc/marketing/wishlist",
+    period: "Checked 26 Dec 2026",
+    sample: "Official rules",
+    confidence: "measured",
+    caveat: "Release emails need no discount. Sale emails need 20% off or more, and nobody is emailed about the same game twice in two weeks.",
+  },
+  {
     id: "gameanalytics-2026",
     title: "Mobile and PC Game Benchmarks 2026",
     publisher: "GameAnalytics, summarised by GameDev Reports",

@@ -6,7 +6,7 @@ const s = () => useStore.getState();
 const make = (id: string, more: Partial<Workspace> = {}): Workspace => ({ ...blankWorkspace(), id, name: id, ...more });
 const synced = (w: Workspace) => s().settle(w, { version: 1, pushedAt: w.updatedAt });
 
-beforeEach(() => useStore.setState({ workspaces: {}, activeId: null, sync: {}, gone: [], account: null, held: {}, unreadable: [], refusals: 0 }));
+beforeEach(() => useStore.setState({ workspaces: {}, activeId: null, sync: {}, gone: {}, account: null, held: {}, unreadable: [], refusals: 0 }));
 
 describe("the store", () => {
   it("changes the business it was told to, not the one that is open", () => {
@@ -63,7 +63,42 @@ describe("the store", () => {
     s().enterAccount("ann");
     s().add(make("one"));
     s().remove("one");
-    expect(s().gone).toEqual(["one"]);
+    expect(s().gone).toEqual({ one: 0 });
+  });
+  it("remembers which copy was deleted, even one that arrives late", () => {
+    s().enterAccount("ann");
+    synced(make("one", { updatedAt: 5 }));
+    const sent = s().workspaces.one;
+    s().remove("one");
+    expect(s().gone).toEqual({ one: 1 });
+    s().pushed(sent, 9);
+    expect(s().gone).toEqual({ one: 9 });
+    expect(readSaved({ gone: ["old"] }).gone).toEqual({ old: 0 });
+  });
+  it("puts everything aside when accounts change hands, saved or not", () => {
+    s().enterAccount("ann");
+    synced(make("saved", { updatedAt: 5 }));
+    s().enterAccount("ben");
+    expect(s().workspaces).toEqual({});
+    s().enterAccount("ann");
+    expect(s().workspaces.saved).toBeDefined();
+    expect(s().sync.saved).toEqual({ version: 1, pushedAt: 5 });
+  });
+  it("copies work into a new account only when asked, and leaves the old one its own", () => {
+    s().enterAccount("ann");
+    synced(make("one", { updatedAt: 5 }));
+    s().detach();
+    s().enterAccount("new");
+    expect(s().workspaces.one).toBeDefined();
+    expect(s().sync).toEqual({});
+    s().enterAccount("ann");
+    expect(s().sync.one).toEqual({ version: 1, pushedAt: 5 });
+  });
+  it("lets a restored backup win, even on a computer whose clock is slow", () => {
+    const ahead = Date.now() + 9e8;
+    synced(make("one", { updatedAt: ahead, offer: "now" }));
+    s().importAll([make("one", { updatedAt: 1, offer: "backup" })]);
+    expect(s().workspaces.one).toMatchObject({ offer: "backup", updatedAt: ahead + 1 });
   });
   it("puts a business it cannot read aside, and lets the account copy come down again", () => {
     const bad = { ...make("bad"), monthlyBudget: "lots" };

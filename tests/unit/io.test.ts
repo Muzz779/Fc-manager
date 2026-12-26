@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDate, parseNumber, readCsv, type CsvResult } from "@/lib/csv";
+import { readNumber } from "@/components/ui";
 import { normaliseUrl, slug, trackedLink } from "@/lib/links";
 import { checkText, duplicates } from "@/lib/studio/check";
 import { buildPrompt, parseAnswer } from "@/lib/studio/brief";
@@ -39,6 +40,36 @@ describe("ad platform exports", () => {
     expect(readCsv("")).toEqual({ error: "empty" });
     expect(readCsv("a,b\n1,2")).toEqual({ error: "no-header" });
     expect(readCsv("Date,Cost\nTotal,5")).toEqual({ error: "no-rows" });
+  });
+  it("will not take a month's total for one day", () => {
+    expect(readCsv("Reporting starts,Reporting ends,Amount spent (USD),Results\n2026-12-01,2026-12-31,900,30\n")).toEqual({ error: "not-daily" });
+    expect(ok(readCsv("Reporting starts,Reporting ends,Amount spent (USD),Results\n2026-12-01,2026-12-01,900,30\n")).rows).toHaveLength(1);
+  });
+  it("works out the decimal mark from the whole file, and asks when nothing settles it", () => {
+    const settled = ok(readCsv("Date;Cost;Conversions\n2026-12-01;1.250;2\n2026-12-02;12,50;1\n"));
+    expect(settled.rows.map((r) => r.cost)).toEqual([1250, 12.5]);
+    expect(settled.ambiguousNumbers).toBeNull();
+    expect(ok(readCsv("Date,Cost\n2026-12-01,1.250\n2026-12-02,12.50\n")).rows.map((r) => r.cost)).toEqual([1.25, 12.5]);
+    const open = ok(readCsv("Date,Cost\n2026-12-01,1.250\n"));
+    expect(open).toMatchObject({ ambiguousNumbers: "1.250", rows: [{ cost: 1250 }] });
+    expect(ok(readCsv("Date,Cost\n2026-12-01,1.250\n", { decimal: "." })).rows[0].cost).toBe(1.25);
+  });
+  it("notices which currency a file is in", () => {
+    expect(ok(readCsv("Day,Amount spent (USD)\n2026-12-01,5\n")).currency).toBe("USD");
+    expect(ok(readCsv("Day,Currency code,Cost\n2026-12-01,ZAR,5\n")).currency).toBe("ZAR");
+    expect(ok(readCsv("Day,Cost\n2026-12-01,5\n")).currency).toBeUndefined();
+  });
+  it("reads exports in other languages, without the look-alike columns", () => {
+    for (const [head, line] of [
+      ["Tag;Kosten;Kosten/Conv.;Klicks;Conversionen", "01.12.2026;12,50;6,25;40;2"],
+      ["Día;Coste;Coste/conv.;Clics;Conversiones", "01/12/2026;12,50;6,25;40;2"],
+      ["Jour;Coût;Coût par conv.;Clics;Conversions", "01/12/2026;12,50;6,25;40;2"],
+      ["Dia;Custo;Custo por conv.;Cliques;Conversões", "01/12/2026;12,50;6,25;40;2"],
+    ]) expect(ok(readCsv(`${head}\n${line}\n`, { dayFirst: true })).rows[0], head).toEqual({ date: "2026-12-01", cost: 12.5, clicks: 40, conversions: 2 });
+  });
+  it("reads typed thousands the way half of Europe writes them", () => {
+    expect(["1.500", "2.500.000", "0.125", "12.5", "1,500", "1.234,5", "10.000"].map((x) => readNumber(x))).toEqual([1500, 2500000, 0.125, 12.5, 1500, 1234.5, 10000]);
+    expect(["1.255", "12.5"].map((x) => readNumber(x, true))).toEqual([1.255, 12.5]);
   });
   it("parses numbers and dates people really export", () => {
     expect([parseNumber("R 1 234,56"), parseNumber("$1,234.56"), parseNumber("1,234"), parseNumber("0,5"), parseNumber("--"), parseNumber("1.234.567")])

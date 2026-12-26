@@ -11,8 +11,10 @@ export interface SyncMark {
   /** The copy the account holds, kept only while this device has changes on top of it. */
   base?: Workspace;
 }
+/** Deleted here but not yet from the account, with the account's version at that moment. 0 when it was never seen there. */
+export type Gone = Record<string, number>;
 /** Another account's work that never reached it. Nobody else can see it, and it is not thrown away. */
-export interface Held { workspaces: Record<string, Workspace>; sync: Record<string, SyncMark>; gone: string[] }
+export interface Held { workspaces: Record<string, Workspace>; sync: Record<string, SyncMark>; gone: Gone }
 
 interface State {
   workspaces: Record<string, Workspace>;
@@ -20,8 +22,7 @@ interface State {
   sync: Record<string, SyncMark>;
   /** Whose account the synced copies belong to. */
   account: string | null;
-  /** Deleted here, not yet deleted from the account. */
-  gone: string[];
+  gone: Gone;
   /** Set when the browser refuses to save, so we can say so instead of losing work. */
   saveFailed: boolean;
   /** How many changes were turned away because they were too big or malformed to save. */
@@ -51,6 +52,8 @@ interface State {
   enterAccount: (id: string) => void;
   /** Signed out on purpose. The next person at this computer starts clean. Examples stay. */
   leaveAccount: () => void;
+  /** Turn what is on this screen into work without an account, so that it goes with the next one. The old account keeps its own. */
+  detach: () => void;
   forgetHeld: () => void;
   forgetUnreadable: () => void;
 }
@@ -70,6 +73,12 @@ const storage: StateStorage = {
   removeItem: (k) => { try { localStorage.removeItem(k); } catch { /* nothing saved, nothing to remove */ } },
 };
 
+/** Which business this tab has open. Two tabs can work on two businesses. */
+const TAB = "thresh-open";
+const openInTab = () => { try { return sessionStorage.getItem(TAB); } catch { return null; } };
+
+/** Earlier versions kept a plain list. */
+const readGone = (g: unknown): Gone => (Array.isArray(g) ? Object.fromEntries(g.map((id) => [String(id), 0])) : { ...(g as Gone | undefined) });
 type Saved = Pick<State, "workspaces" | "activeId" | "sync" | "gone" | "account" | "held" | "unreadable">;
 const idOf = (w: unknown) => (typeof w === "object" && w !== null && "id" in w ? String(w.id) : "");
 
@@ -88,7 +97,8 @@ export function readSaved(saved: unknown): Saved {
     delete sync[idOf(w)];
   }
   const activeId = s.activeId && workspaces[s.activeId] ? s.activeId : Object.keys(workspaces)[0] ?? null;
-  return { workspaces, activeId, sync, gone: s.gone ?? [], account: s.account ?? null, held: s.held ?? {}, unreadable: unreadable.slice(-20) };
+  const held = Object.fromEntries(Object.entries(s.held ?? {}).map(([k, h]) => [k, { ...h, gone: readGone(h.gone) }]));
+  return { workspaces, activeId, sync, gone: readGone(s.gone), account: s.account ?? null, held, unreadable: unreadable.slice(-20) };
 }
 
 /** Remembers the account's copy before the first change on top of it, so a later merge knows who changed what. */
@@ -100,10 +110,16 @@ const pick = <T>(all: Record<string, T>, keep: (id: string, v: T) => boolean) =>
 /** Has changes the account has not seen. */
 export const isChanged = (w: Workspace, mark?: SyncMark) => !w.example && (!mark || w.updatedAt > mark.pushedAt);
 
+/** Everything of the account that was open here, so nothing seems to vanish when its owner comes back. */
+function holdBack(s: Pick<State, "workspaces" | "sync" | "gone">): Held | null {
+  const workspaces = pick(s.workspaces, (_, w) => !w.example);
+  return Object.keys(workspaces).length || Object.keys(s.gone).length ? { workspaces, sync: s.sync, gone: s.gone } : null;
+}
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      workspaces: {}, activeId: null, sync: {}, gone: [], account: null, saveFailed: false, refusals: 0, held: {}, unreadable: [],
+      workspaces: {}, activeId: null, sync: {}, gone: {}, account: null, saveFailed: false, refusals: 0, held: {}, unreadable: [],
       add: (w) => {
         const ok = workspaceSchema.safeParse(w);
         if (!ok.success) { set((x) => ({ refusals: x.refusals + 1 })); return false; }
@@ -129,17 +145,18 @@ export const useStore = create<State>()(
           return {
             workspaces, sync: pick(s.sync, (k) => k !== id),
             // Signed in, even a first upload still on its way has to be undone.
-            gone: w && !w.example && (s.sync[id] || s.account) ? [...new Set([...s.gone, id])] : s.gone,
+            gone: w && !w.example && (s.sync[id] || s.account) ? { ...s.gone, [id]: s.sync[id]?.version ?? 0 } : s.gone,
             activeId: s.activeId === id ? Object.keys(workspaces)[0] ?? null : s.activeId,
           };
         }),
       open: (id) => set((s) => (s.workspaces[id] ? { activeId: id } : s)),
       importAll: (list) =>
         set((s) => ({
-          workspaces: { ...s.workspaces, ...Object.fromEntries(list.map((w) => [w.id, w])) },
+          // Later than anything there now, whatever this device's clock says, or the account's copy would win.
+          workspaces: { ...s.workspaces, ...Object.fromEntries(list.map((w) => [w.id, { ...w, updatedAt: Math.max(Date.now(), (s.workspaces[w.id]?.updatedAt ?? 0) + 1, (s.sync[w.id]?.pushedAt ?? 0) + 1) }])) },
           sync: list.reduce((sync, w) => withBase(sync, s.workspaces[w.id]), s.sync),
           // Bringing one back cancels a deletion that has not been sent yet.
-          gone: s.gone.filter((id) => !list.some((w) => w.id === id)),
+          gone: pick(s.gone, (id) => !list.some((w) => w.id === id)),
           activeId: list[0]?.id ?? s.activeId,
         })),
       settle: (w, mark) =>
@@ -147,7 +164,8 @@ export const useStore = create<State>()(
       pushed: (sent, version) =>
         set((s) => {
           const now = s.workspaces[sent.id];
-          if (!now) return s;
+          // Deleted while it was on its way: what has to go is the version that just arrived.
+          if (!now) return sent.id in s.gone ? { gone: { ...s.gone, [sent.id]: version } } : s;
           return { sync: { ...s.sync, [sent.id]: { version, pushedAt: sent.updatedAt, ...(now.updatedAt > sent.updatedAt && { base: sent }) } } };
         }),
       resend: (id) => set((s) => ({ sync: pick(s.sync, (k) => k !== id) })),
@@ -156,7 +174,7 @@ export const useStore = create<State>()(
           const workspaces = pick(s.workspaces, (k) => k !== id);
           return { workspaces, sync: pick(s.sync, (k) => k !== id), activeId: s.activeId === id ? Object.keys(workspaces)[0] ?? null : s.activeId };
         }),
-      settleGone: (id) => set((s) => ({ gone: s.gone.filter((g) => g !== id) })),
+      settleGone: (id) => set((s) => ({ gone: pick(s.gone, (g) => g !== id) })),
       enterAccount: (id) =>
         set((s) => {
           if (s.account === id) return s;
@@ -166,20 +184,25 @@ export const useStore = create<State>()(
           // Work made without an account comes along with whoever signs in. Another account's does not.
           let mine: Held = { workspaces: s.workspaces, sync: s.sync, gone: s.gone };
           if (s.account) {
-            const late = pick(s.workspaces, (k, w) => isChanged(w, s.sync[k]));
-            if (Object.keys(late).length || s.gone.length) held[s.account] = { workspaces: late, sync: pick(s.sync, (k) => k in late), gone: s.gone };
-            mine = { workspaces: pick(s.workspaces, (_, w) => !!w.example), sync: {}, gone: [] };
+            const theirs = holdBack(s);
+            if (theirs) held[s.account] = theirs;
+            mine = { workspaces: pick(s.workspaces, (_, w) => !!w.example), sync: {}, gone: {} };
           }
           const workspaces = { ...mine.workspaces, ...back?.workspaces };
           return {
-            account: id, held, workspaces, sync: { ...mine.sync, ...back?.sync }, gone: [...new Set([...mine.gone, ...(back?.gone ?? [])])],
+            account: id, held, workspaces, sync: { ...mine.sync, ...back?.sync }, gone: { ...mine.gone, ...back?.gone },
             activeId: s.activeId && workspaces[s.activeId] ? s.activeId : Object.keys(back?.workspaces ?? workspaces)[0] ?? null,
           };
         }),
       leaveAccount: () =>
         set((s) => {
           const workspaces = pick(s.workspaces, (_, w) => !!w.example);
-          return { workspaces, sync: {}, gone: [], account: null, unreadable: [], activeId: Object.keys(workspaces)[0] ?? null };
+          return { workspaces, sync: {}, gone: {}, account: null, unreadable: [], activeId: Object.keys(workspaces)[0] ?? null };
+        }),
+      detach: () =>
+        set((s) => {
+          const theirs = s.account ? holdBack(s) : null;
+          return { account: null, sync: {}, gone: {}, held: theirs ? { ...s.held, [s.account!]: theirs } : s.held };
         }),
       forgetHeld: () => set({ held: {} }),
       forgetUnreadable: () => set({ unreadable: [] }),
@@ -190,7 +213,11 @@ export const useStore = create<State>()(
       storage: createJSONStorage(() => storage),
       skipHydration: true,
       partialize: ({ workspaces, activeId, sync, gone, account, held, unreadable }) => ({ workspaces, activeId, sync, gone, account, held, unreadable }),
-      merge: (saved, current) => ({ ...current, ...readSaved(saved) }),
+      merge: (saved, current) => {
+        const read = readSaved(saved);
+        const open = current.activeId ?? openInTab();
+        return { ...current, ...read, activeId: open && read.workspaces[open] ? open : read.activeId };
+      },
     },
   ),
 );
@@ -200,6 +227,9 @@ function startStore() {
   if (listening || typeof window === "undefined") return;
   listening = true;
   void useStore.persist.rehydrate();
+  const remember = (id: string | null) => { try { if (id) sessionStorage.setItem(TAB, id); } catch { /* only a convenience */ } };
+  remember(useStore.getState().activeId);
+  useStore.subscribe((now, before) => { if (now.activeId !== before.activeId) remember(now.activeId); });
   // Another tab saved: take its version, or the last tab to type would wipe out the other's work.
   window.addEventListener("storage", (e) => { if (e.key === KEY) void useStore.persist.rehydrate(); });
 }

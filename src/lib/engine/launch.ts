@@ -30,10 +30,10 @@ export const LAUNCH: Record<ModelId, { event: string; tasks: LaunchTask[] }> = {
       T("st-count", -4, "Count your wishlists and decide whether to hold the date", "Silver-tier games launched with about 8,000, gold-tier with about 50,000. Well short? Moving is cheaper than launching quietly.", "htmag"),
       T("st-review", -3, "Send the store page and build to Valve for review", "Leave time for them to reject something."),
       T("st-brief", -2, "Send creators the full game under embargo", "Two weeks lets them schedule a video for release day."),
-      T("st-launch", 0, "Release with a 10 to 15% discount", "The discount triggers an email to everyone who wishlisted."),
+      T("st-launch", 0, "Release, and be there all day", "Steam emails everyone who wishlisted when the game comes out, discount or not. A 10 to 15% launch discount is common, and gives people who are unsure a reason to buy now.", "steam-wishlist"),
       T("st-reviews", 0, "Ask demo players to leave a review", "Reviews in the first days shape how many people Steam shows you to."),
       T("st-patch", 1, "Ship a patch for the three loudest complaints", "Reply to those reviews saying it is fixed. Some will change their score."),
-      T("st-update", 6, "Release a real update and send it to creators again", "It is a second reason for everyone who skipped you to look."),
+      T("st-update", 6, "Release a real update and send it to creators again", "It is a second reason for everyone who skipped you to look. If you run a sale with it, go to 20% or more: below that, Steam does not email people who wishlisted.", "steam-wishlist"),
     ],
   },
   mobile: {
@@ -159,6 +159,12 @@ export function schedule(model: ModelId, launch: string): DatedTask[] {
   }).sort((x, y) => x.date.localeCompare(y.date) || x.task.week - y.task.week);
 }
 
+/** What is still worth doing. Once it is out, the work before release is history, and so is anything a month late. */
+export function openTasks(model: ModelId, launch: string, done: string[], day: string): DatedTask[] {
+  const out = launch < day;
+  return schedule(model, launch).filter(({ task, date }) => !done.includes(task.id) && !(out && (date < launch || daysBetween(date, day) > 30)));
+}
+
 /** Why there is no Next Fest on the plan, in words for the owner. */
 export function missedFest(launch: string): string | null {
   if (nextFestFor(launch)) return null;
@@ -185,12 +191,13 @@ function fold(line: string): string {
   return out.join("\r\n ");
 }
 
-export function toIcs(name: string, items: { id: string; date: string; title: string; notes: string }[], stamp: Date): string {
+/** `owner` keeps two businesses from overwriting each other in one calendar. */
+export function toIcs(name: string, owner: string, items: { id: string; date: string; title: string; notes: string }[], stamp: Date): string {
   const now = stamp.toISOString().replace(/[-:]|\.\d{3}/g, "");
   return [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Thresh//Launch plan//EN", `X-WR-CALNAME:${icsText(name)}`,
     ...items.flatMap((i) => [
-      "BEGIN:VEVENT", `UID:${i.id}@thresh`, `DTSTAMP:${now}`,
+      "BEGIN:VEVENT", `UID:${owner}-${i.id}@thresh`, `DTSTAMP:${now}`,
       `DTSTART;VALUE=DATE:${i.date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${addDays(i.date, 1).replace(/-/g, "")}`,
       `SUMMARY:${icsText(i.title)}`, `DESCRIPTION:${icsText(i.notes)}`, "END:VEVENT",
     ]),

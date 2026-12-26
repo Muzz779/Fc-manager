@@ -222,7 +222,7 @@ describe("advice", () => {
 });
 
 it("writes a calendar file other apps accept", () => {
-  const ics = toIcs("Plan", [{ id: "a", date: "2027-06-14", title: "Next Fest, day one; go", notes: "é".repeat(90) }], new Date(0));
+  const ics = toIcs("Plan", "w1", [{ id: "a", date: "2027-06-14", title: "Next Fest, day one; go", notes: "é".repeat(90) }], new Date(0));
   expect(ics).toContain("DTSTART;VALUE=DATE:20270614");
   expect(ics).toContain("DTEND;VALUE=DATE:20270615");
   expect(ics).toContain("Next Fest\\, day one\\; go");

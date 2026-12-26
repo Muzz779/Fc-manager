@@ -37,6 +37,8 @@ export interface VerdictInput {
   daysRunning: number;
   /** The owner has ended the bet. */
   over?: boolean;
+  /** This kind of work has not had the time it needs yet, so silence proves nothing. */
+  early?: boolean;
 }
 
 export interface Verdict {
@@ -50,8 +52,10 @@ export interface Verdict {
   grains: number[];
   /** Further spend likely to settle it at the current pace. null if it probably never will. */
   moreSpend: number | null;
-  /** Why a bet that looks good is not a "scale" yet. */
-  holdUp: "conversions" | "days" | null;
+  /** Why there is no answer yet. "time" means poor results from work that needs longer to show. */
+  holdUp: "conversions" | "days" | "time" | null;
+  /** It works, but on less than a week of results. Run it longer before putting more in. */
+  short: boolean;
 }
 
 const belief = (i: Pick<VerdictInput, "cost" | "conversions" | "targetCost">) => ({
@@ -67,14 +71,16 @@ export function decide(input: VerdictInput): { kind: VerdictKind; probGood: numb
   if (cost <= 0 || !(targetCost > 0)) return { kind: "waiting", probGood: 0.5 };
   const { shape, rate } = belief(input);
   const probGood = probAtOrUnder(shape, rate, targetCost);
+  const done = cost >= input.cap || !!input.over;
   let kind: VerdictKind = "keep";
-  if (probGood <= 1 - SURE && cost >= STOP_FLOOR * targetCost * 0.999) kind = "stop";
+  if (!input.early && probGood <= 1 - SURE && cost >= STOP_FLOOR * targetCost * 0.999) kind = "stop";
+  // Once the cap is spent no more days are coming, so a clear win counts, marked as short.
   else if (
     probGood >= SURE &&
     conversions >= MIN_CONVERSIONS_TO_SCALE &&
-    input.daysRunning >= MIN_DAYS_TO_SCALE
+    (input.daysRunning >= MIN_DAYS_TO_SCALE || done)
   ) kind = "scale";
-  else if (cost >= input.cap || input.over) kind = "unclear";
+  else if (input.over || (done && !input.early)) kind = "unclear";
   return { kind, probGood };
 }
 
@@ -89,11 +95,12 @@ export function judge(input: VerdictInput): Verdict {
     costPerEvent: { low: costAt(0.1), mid: costAt(0.5), high: costAt(0.9) },
     observedCost: conversions > 0 ? cost / conversions : null,
     grains: Array.from({ length: 50 }, (_, i) => costAt((i + 0.5) / 50)),
-    moreSpend: kind === "keep" ? spendToSettle(shape, rate, input) : null,
+    moreSpend: kind === "keep" && !input.early ? spendToSettle(shape, rate, input) : null,
     holdUp:
-      kind === "keep" && probGood >= SURE
-        ? conversions < MIN_CONVERSIONS_TO_SCALE ? "conversions" : "days"
-        : null,
+      kind !== "keep" ? null
+        : probGood >= SURE ? (conversions < MIN_CONVERSIONS_TO_SCALE ? "conversions" : "days")
+          : input.early && (probGood <= 1 - SURE || cost >= input.cap) ? "time" : null,
+    short: kind === "scale" && input.daysRunning < MIN_DAYS_TO_SCALE,
   };
 }
 

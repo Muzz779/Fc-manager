@@ -89,7 +89,7 @@ export function Today() {
           <div>
             <dt className="text-soft">Most one {model.event.one} may cost</dt>
             <dd className="type-figure mt-1">{m(plan.targetCost)}</dd>
-            <dd className="mt-1 text-soft">From {plan.paid[0].channel.name}, to get {w.targetReturn.toFixed(2).replace(/\.?0+$/, "")} back for every 1 spent</dd>
+            <dd className="mt-1 text-soft">From {plan.pick.channel.name}, to get {w.targetReturn.toFixed(2).replace(/\.?0+$/, "")} back for every 1 spent</dd>
           </div>
         </dl>
       </section>

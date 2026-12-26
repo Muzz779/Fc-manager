@@ -25,13 +25,13 @@ export function BetRow({ bet }: { bet: Bet }) {
         </p>
       </div>
       {t.cost > 0 ? (
-        <Grains mini values={v.grains} mark={bet.targetCost} good="below" floor={0} format={m} markLabel="" goodLabel="" badLabel=""
-          summary={`${outOf50(v.probGood)} of 50 likely true costs are within your limit of ${m(bet.targetCost)}.`} />
+        <Grains mini values={v.grains} mark={v.limit} good="below" floor={0} format={m} markLabel="" goodLabel="" badLabel=""
+          summary={`${outOf50(v.probGood)} of 50 likely true costs are within your limit of ${m(v.limit)}.`} />
       ) : <span />}
       <div className="md:justify-self-end">
         {bet.status === "ended" && bet.outcome ? (
           <span className="flex flex-wrap items-center gap-2"><VerdictWord kind={kind} /><span className="type-small text-soft">Ended</span></span>
-        ) : <VerdictWord kind={kind} unpriced={needsPrice(t)} />}
+        ) : <VerdictWord kind={kind} short={v.short} unpriced={needsPrice(t)} />}
       </div>
     </article>
   );

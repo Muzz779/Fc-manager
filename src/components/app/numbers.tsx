@@ -1,7 +1,8 @@
 "use client";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { NumberInput } from "@/components/ui";
 import { SOURCES } from "@/lib/data/sources";
+import { channelsFor } from "@/lib/engine/channels";
 import { resolveStages, type OwnNumber } from "@/lib/engine/forecast";
 import { MODELS, type StageKey } from "@/lib/engine/models";
 import { money, number, percent } from "@/lib/format";
@@ -15,7 +16,13 @@ export function showStage(kind: "money" | "rate" | "count", value: number, curre
 export function NumbersEditor({ w, onChange }: { w: Workspace; onChange: (numbers: Workspace["numbers"]) => void }) {
   const name = useId();
   const symbol = money(0, w.currency).replace(/[\d.,\s]/g, "");
-  const defaults = resolveStages({ ...toBusiness(w), numbers: {} });
+  const blank = { ...toBusiness(w), numbers: {} };
+  const defaults = resolveStages(blank);
+  // Nothing can pay back at zero, so it is explained and not stored.
+  const [zero, setZero] = useState<StageKey | null>(null);
+  // Ads have published rates of their own, and the forecast uses those until the owner knows better.
+  const ads = channelsFor(w.model, w.variant).filter((c) => c.kind === "paid" && c.prior?.(w.model, w.variant)?.convert).slice(0, 2)
+    .map((c) => `${showStage("rate", resolveStages(blank, c).convert!.mid, w.currency)} for ${c.name}`);
   const set = (key: StageKey, v: OwnNumber | null) => {
     const next = { ...w.numbers };
     if (v) next[key] = v;
@@ -37,10 +44,10 @@ export function NumbersEditor({ w, onChange }: { w: Workspace; onChange: (number
             </div>
             <div>
               <NumberInput
-                id={id} aria-describedby={`${id}-help ${id}-blank`} value={own?.value} percent={s.kind === "rate"}
+                id={id} aria-describedby={`${id}-help ${id}-blank`} value={own?.value ?? (zero === s.key ? 0 : undefined)} percent={s.kind === "rate"}
                 unit={s.kind === "money" ? { before: symbol } : undefined}
-                placeholder={s.kind === "rate" ? number(d.mid * 100) : s.kind === "money" ? number(d.mid) : number(d.mid)}
-                onValue={(v) => set(s.key, v && v > 0 ? { value: v, sure: own?.sure ?? false } : null)}
+                placeholder={s.key === "convert" && ads.length ? undefined : number(s.kind === "rate" ? d.mid * 100 : d.mid)}
+                onValue={(v) => { setZero(v === 0 ? s.key : null); set(s.key, v && v > 0 ? { value: v, sure: own?.sure ?? false } : null); }}
               />
               {own ? (
                 <fieldset className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
@@ -54,7 +61,8 @@ export function NumbersEditor({ w, onChange }: { w: Workspace; onChange: (number
                 </fieldset>
               ) : (
                 <p id={`${id}-blank`} className="type-small mt-1.5 text-soft">
-                  Blank uses {showStage(s.kind, d.mid, w.currency)}, {source.id === "estimate" ? "our own guess" : <>from {source.publisher}</>}
+                  {zero === s.key && <strong className="block text-ink">At zero no marketing can pay back, so this is not used. Enter what you expect it to become, or leave it blank.</strong>}
+                  Blank uses {s.key === "convert" && ads.length ? `${ads.join(" and ")}${w.model === "store" ? `, ${showStage("rate", d.mid, w.currency)} elsewhere` : ""}` : showStage(s.kind, d.mid, w.currency)}, {source.id === "estimate" ? "our own guess" : <>from {source.publisher}</>}
                 </p>
               )}
             </div>

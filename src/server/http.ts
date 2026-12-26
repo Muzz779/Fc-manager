@@ -16,7 +16,7 @@ export function sameOrigin(req: Request): boolean {
 }
 
 /** Reads JSON up to a size limit, counting bytes as they arrive rather than trusting the header. */
-export async function readJson(req: Request, maxBytes: number): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
+export async function readJson(req: Request, maxBytes: number, tooBig = "That is too much to send at once."): Promise<{ ok: true; data: unknown } | { ok: false; res: Response }> {
   if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return { ok: false, res: say(415, "Send JSON.") };
   if (!req.body) return { ok: false, res: say(400, "The request was empty.") };
   const reader = req.body.getReader();
@@ -28,7 +28,7 @@ export async function readJson(req: Request, maxBytes: number): Promise<{ ok: tr
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();
-      return { ok: false, res: say(413, "That is too much to send at once.") };
+      return { ok: false, res: say(413, tooBig) };
     }
     parts.push(value);
   }
