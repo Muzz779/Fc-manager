@@ -4,7 +4,7 @@ import { ButtonLink } from "@/components/ui";
 import { money } from "@/lib/format";
 import { buildScene, clamp, isTall, mix, poseAt, smooth, span, type Box, type Scene } from "./film-scene";
 
-type Pic = HTMLImageElement | HTMLCanvasElement;
+type Pic = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 /** The close-ups were lit once with their shadows apart, so a grain can lift off its own shadow. */
 const HEROES = [{ g: 1 }, { g: 2 }, { g: 3 }, { g: 6 }, { g: 7 }, { g: 4 }];
 const HEROES_TALL = [{ g: 1 }, { g: 2 }, { g: 6 }, { g: 4 }];
@@ -12,18 +12,22 @@ const HERO = { w: 1.62, x: 0.5 - 0.12 / 1.62, y: 0.5 - 0.12 / 1.62 };
 const SCATTER = { w: 1.7, x: 0.5 - 0.12 / 1.7, y: 0.5 - 0.12 / 1.7 };
 const TUMBLE = 1.16;
 
-const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
-
-/** Halved copies, so a close-up stays crisp when the camera pulls back. */
-function ladder(img: HTMLImageElement, steps: number): Pic[] {
-  const out: Pic[] = [img];
-  for (let k = 1; k <= steps; k++) {
-    const from = out[k - 1], c = document.createElement("canvas");
-    c.width = Math.ceil(from.width / 2); c.height = Math.ceil(from.height / 2);
-    const x = c.getContext("2d")!; x.imageSmoothingQuality = "high"; x.drawImage(from, 0, 0, c.width, c.height);
-    out.push(c);
+/** A picture and its halved copies, so a close-up stays crisp when the camera pulls back. Read from the raw file, the browser unpacks it away from the main thread. */
+async function ladder(src: string, steps: number): Promise<Pic[]> {
+  const got = await fetch(src);
+  if (!got.ok) throw new Error(`${src} did not load`);
+  const file = await got.blob();
+  try {
+    const full = await createImageBitmap(file);
+    const half = (k: number) => createImageBitmap(file, { resizeWidth: Math.ceil(full.width / 2 ** k), resizeHeight: Math.ceil(full.height / 2 ** k), resizeQuality: "high" });
+    return [full, ...await Promise.all(Array.from({ length: steps }, (_, k) => half(k + 1)))];
+  } catch {
+    // Older browsers cannot resize that way. One size, drawn smaller, is softer but right.
+    const url = URL.createObjectURL(file), img = new Image();
+    img.src = url;
+    try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+    return [img];
   }
-  return out;
 }
 const rung = (l: Pic[], px: number) => { let k = 0; while (k < l.length - 1 && l[k + 1].width >= px) k++; return l[k]; };
 
@@ -188,7 +192,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
 
     // Only the opening shot is needed first. The rest arrives behind it.
     const small = W * dpr < 1500, set = isTall(W, H) ? HEROES_TALL : HEROES;
-    const get = (name: string, steps: number) => load(`/grain/${name}.webp`).then((i) => ladder(i, steps));
+    const get = (name: string, steps: number) => ladder(`/grain/${name}.webp`, steps);
     const opening = Promise.allSettled(set.map(async ({ g }, k) => {
       const [body, shade] = await Promise.all([get(`hero-${g}${small ? "-s" : ""}`, 4), get(`hero-${g}-shade`, 3)]);
       art.hero[k] = { g: body, s: shade };

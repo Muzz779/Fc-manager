@@ -77,7 +77,7 @@ function Welcome() {
 }
 
 const Loading = () => (
-  <div aria-busy className="full field-wait min-h-[60dvh] py-14">
+  <div aria-busy className="full field-wait min-h-dvh py-14">
     <span className="sr-only">Loading your numbers</span>
     <div className="animate-pulse space-y-5"><div className="h-20 w-2/3 bg-inset" /><div className="h-20 w-1/2 bg-inset" /><div className="h-6 w-1/3 bg-inset" /></div>
   </div>

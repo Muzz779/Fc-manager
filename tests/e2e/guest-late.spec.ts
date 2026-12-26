@@ -85,6 +85,7 @@ test("what has the focus is never under the bottom bar on a phone", async ({ pag
   test.skip(!isMobile, "only phones have the bar");
   await openExample(page, "Tidewater Plumbing");
   await page.goto("/app/numbers");
+  await expect(page.locator("nav.fixed")).toBeVisible();
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press("Tab");
     const over = await page.evaluate(() => {

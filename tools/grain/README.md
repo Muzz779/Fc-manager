@@ -11,4 +11,4 @@ python3 -m venv .venv && .venv/bin/pip install bpy numpy pillow
 .venv/bin/python pack.py           # writes public/grain
 ```
 
-`src/lib/grain-layout.ts` holds where a grain sits inside its picture. Change it if you change the camera in `bake.py`. `rest-s.webp` is `rest.webp` at half size.
+`src/lib/grain-layout.ts` holds where a grain sits inside its picture. Change it if you change the camera in `bake.py`. `rest-s.webp` is the same picture at a third of the size, for small charts.
