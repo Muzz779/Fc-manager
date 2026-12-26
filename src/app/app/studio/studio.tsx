@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { channelById } from "@/lib/engine/channels";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Preview } from "@/components/app/preview";
@@ -99,7 +100,7 @@ function Editor({ format }: { format: FormatDef }) {
             const t = (saved.fields[f.key] ?? []).filter((x) => x.trim());
             return t.length ? `${f.label}\n${t.join(f.multiline ? "\n\n" : "\n")}` : "";
           }).filter(Boolean).join("\n\n")} />
-          <ButtonLink look="plain" small href={`/app/bets/new?channel=${format.channel}`}>Test it as a bet</ButtonLink>
+          {channelById(format.channel).models.includes(w.model) && <ButtonLink look="plain" small href={`/app/bets/new?channel=${format.channel}`}>Test it as a bet</ButtonLink>}
         </div>
       </aside>
       <PasteDialog open={pasting} onClose={() => setPasting(false)} format={format} onFields={fill} />

@@ -40,11 +40,11 @@ export function CsvImport({ open, onClose, onRows, eventMany }: { open: boolean;
       {result && "error" in result && <Note kind="bad" className="mt-4">{PROBLEM[result.error]}</Note>}
       {ok && (
         <div className="mt-5 space-y-4">
-          <p><strong>{count(ok.rows.length, "day", "days")}</strong>, {shortDate(ok.rows[0].date, true)} to {shortDate(ok.rows.at(-1)!.date, true)}: {number(sum("cost"))} spent, {number(sum("clicks"))} clicks, {number(sum("conversions"))} {eventMany}.</p>
+          <p><strong>{count(ok.rows.length, "day", "days")}</strong>, {shortDate(ok.rows[0].date, true)} to {shortDate(ok.rows.at(-1)!.date, true)}: {number(sum("cost"))} spent, {number(sum("clicks"))} clicks, {number(Math.round(sum("conversions") * 100) / 100)} {eventMany}.</p>
           {ok.ambiguousDates && <Choice legend="These dates could be read two ways" value={dayFirst ? "d" : "m"} onChange={(v) => setDayFirst(v === "d")} options={[{ id: "m", label: "Month first" }, { id: "d", label: "Day first" }]} />}
           {!ok.columns.conversions && <Note kind="warn">There is no results column, so {eventMany} will be zero. Add “Conversions” or “Results” to the report and export again.</Note>}
           <p className="type-small text-soft">“{ok.columns.cost}” is read as money{ok.columns.conversions ? ` and “${ok.columns.conversions}” as ${eventMany}` : ""}. Days you already logged are replaced.</p>
-          <div className="flex gap-3"><Button onClick={() => { onRows(ok.rows.map((r) => ({ ...r, conversions: Math.round(r.conversions) }))); close(); }}>Import</Button><Button look="plain" onClick={close}>Cancel</Button></div>
+          <div className="flex gap-3"><Button onClick={() => { onRows(ok.rows); close(); }}>Import</Button><Button look="plain" onClick={close}>Cancel</Button></div>
         </div>
       )}
     </Dialog>

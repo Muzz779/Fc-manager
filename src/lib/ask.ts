@@ -1,6 +1,7 @@
 import { MODELS } from "./engine/models";
 import type { Plan } from "./engine/plan";
-import { money, number, outOf50, percent } from "./format";
+import { goodGrains } from "./engine/forecast";
+import { money, number, percent } from "./format";
 import { channelName, monthSpend, nextSteps } from "./today";
 import { judgeBet, type Workspace } from "./workspace";
 
@@ -37,10 +38,10 @@ export function askFacts(w: Workspace, plan: Plan, day: string): string {
     `Business: ${w.name} (${model.name.toLowerCase()})`,
     line("Sells", w.offer), line("For", w.audience), line("Proof", w.proof), line("Never say", w.avoid),
     `Can spend ${m(w.monthlyBudget)} a month and ${number(w.weeklyHours)} hours a week. Spent this month: ${m(monthSpend(w, day))}.`,
-    `Wants ${number(w.targetReturn)} back for every 1 spent. So one ${model.event.one} may cost up to ${m(plan.targetCost)}.`,
+    `Wants ${number(w.targetReturn)} back for every 1 spent. How much one ${model.event.one} may cost depends on the channel, and is given below.`,
     own.length ? `Their numbers:\n${own.join("\n")}` : "",
     missing.length ? `Not provided, so industry figures are used:\n${missing.join("\n")}` : "",
-    `Paid options, best odds first, for a test of ${m(plan.testBudget)}:\n${plan.paid.map((p) => `- ${p.channel.name}: ${outOf50(p.forecast.probProfit)} of 50 cases make money. Likely cost per ${model.event.one} ${m(p.forecast.costPerEvent.low)} to ${m(p.forecast.costPerEvent.high)}. Back per 1 spent ${number(p.forecast.returnPerUnit.low)} to ${number(p.forecast.returnPerUnit.high)}.${p.forecast.learned ? " Uses their own results." : ""}`).join("\n")}`,
+    `Paid options, best odds first:\n${plan.paid.map((p) => `- ${p.channel.name}: a fair test costs ${m(p.testBudget)}, and ${goodGrains(p.forecast)} of 50 cases make money. One ${model.event.one} may cost up to ${m(p.targetCost)}. Likely cost per ${model.event.one} ${m(p.forecast.costPerEvent.low)} to ${m(p.forecast.costPerEvent.high)}. Back per 1 spent ${number(p.forecast.returnPerUnit.low)} to ${number(p.forecast.returnPerUnit.high)}.${p.forecast.learned ? " Uses their own results." : ""}`).join("\n")}`,
     `Free options that cost hours: ${plan.effort.map((c) => `${c.name} (${c.hours}h)`).join(", ")}.`,
     bets.length ? `Bets:\n${bets.join("\n")}` : "No bets yet.",
     `What the app suggests next:\n${nextSteps(w, plan, day).slice(0, 5).map((s) => `- ${s.title}: ${s.why}`).join("\n")}`,

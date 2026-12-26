@@ -5,7 +5,7 @@ import { Grains } from "@/components/grains";
 import { VerdictWord } from "@/components/verdict-word";
 import { channelById } from "@/lib/engine/channels";
 import { count, outOf50 } from "@/lib/format";
-import { judgeBet, type Bet } from "@/lib/workspace";
+import { judgeBet, needsPrice, type Bet } from "@/lib/workspace";
 import { useBusiness } from "./use";
 
 export function BetRow({ bet }: { bet: Bet }) {
@@ -19,8 +19,8 @@ export function BetRow({ bet }: { bet: Bet }) {
         <h3 className="type-sub"><Link href={`/app/bets/${bet.id}`} className="after:absolute after:inset-0">{bet.name}</Link></h3>
         <p className="mt-0.5 text-soft">
           {channelById(bet.channel).name}.{" "}
-          {t.cost > 0 || t.conversions > 0
-            ? `${count(t.conversions, model.event.one, model.event.many)} for ${m(t.cost)} of a ${m(bet.cap)} cap.`
+          {t.cost > 0 || needsPrice(t)
+            ? `${count(t.conversions, model.event.one, model.event.many)} for ${t.cost > 0 ? m(t.cost) : count(t.hours, "hour", "hours")} of a ${m(bet.cap)} cap.`
             : `Nothing logged yet. Cap ${m(bet.cap)}.`}
         </p>
       </div>
@@ -31,7 +31,7 @@ export function BetRow({ bet }: { bet: Bet }) {
       <div className="md:justify-self-end">
         {bet.status === "ended" && bet.outcome ? (
           <span className="flex flex-wrap items-center gap-2"><VerdictWord kind={kind} /><span className="type-small text-soft">Ended</span></span>
-        ) : <VerdictWord kind={kind} />}
+        ) : <VerdictWord kind={kind} unpriced={needsPrice(t)} />}
       </div>
     </article>
   );

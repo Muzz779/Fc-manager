@@ -3,9 +3,9 @@ import { decide } from "@/lib/engine/verdict";
 
 export const TEST_MULTIPLE_FOR_TESTS = 10;
 
-export function simulateRule(truth: number, runs: number, seed: number) {
+export function simulateRule(truth: number, runs: number, seed: number, multiple = TEST_MULTIPLE_FOR_TESTS) {
   const rng = createRng(seed);
-  const cap = TEST_MULTIPLE_FOR_TESTS;
+  const cap = multiple;
   const days = 28;
   let scale = 0;
   let stop = 0;

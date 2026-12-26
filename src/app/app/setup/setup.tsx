@@ -7,6 +7,7 @@ import { Grains } from "@/components/grains";
 import { Button, Field, Input } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { MODEL_LIST, type ModelId } from "@/lib/engine/models";
+import { goodGrains } from "@/lib/engine/forecast";
 import { buildPlan } from "@/lib/engine/plan";
 import { money } from "@/lib/format";
 import { useStore } from "@/lib/store";
@@ -113,7 +114,7 @@ function Preview({ w }: { w: Workspace }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plan = useMemo(() => buildPlan(toBusiness(w), w.monthlyBudget, w.weeklyHours), [key]);
   const best = plan.paid[0];
-  const wins = best.forecast.grains.filter((g) => g > 0).length;
+  const wins = goodGrains(best.forecast);
   const m = (v: number) => money(v, w.currency);
   return (
     <aside aria-label="Forecast so far" className={cx("panel p-5 sm:p-6 xl:sticky xl:top-8")}>

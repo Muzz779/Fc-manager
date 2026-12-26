@@ -18,8 +18,8 @@ export function Numbers() {
       </PageHead>
       {seen && (
         <Note kind="good" className="mb-6 flex flex-wrap items-center justify-between gap-3 !text-base">
-          <span>Your own bets turned {percent(seen.rate)} of {number(seen.clicks)} clicks into {MODELS[w.model].event.many}. The forecast is using {percent(seen.assumed)}.</span>
-          <Button small onClick={() => patch({ numbers: { ...w.numbers, convert: { value: Number(seen.rate.toFixed(4)), sure: true } } })}>Use {percent(seen.rate)}</Button>
+          <span>Your own ads turned {percent(seen.rate)} of {number(seen.clicks)} clicks into {MODELS[w.model].event.many}. The forecast is using {percent(seen.assumed)}.</span>
+          <Button small onClick={() => patch({ numbers: { ...w.numbers, convert: { value: Number(seen.rate.toFixed(4)), sure: true, ads: seen.ads } } })}>Use {percent(seen.rate)}</Button>
         </Note>
       )}
       <section className="panel p-5 sm:p-8" aria-labelledby="biz">

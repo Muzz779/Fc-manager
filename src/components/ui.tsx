@@ -86,7 +86,8 @@ export function NumberInput({ value, onValue, unit, percent, min = 0, max, class
   const [draft, setDraft] = useState<string | null>(null);
   const before = unit?.before;
   const after = percent ? "%" : unit?.after;
-  const top = max ?? (percent ? 1 : undefined);
+  // The same limits the saved file accepts. A flat can cost over a billion rupiah.
+  const top = max ?? (percent ? 1 : before ? 1e12 : 1e9);
   return (
     <div className={cx("field flex items-center gap-1.5 !py-0 focus-within:border-blue focus-within:outline-3 focus-within:outline-blue", className)}>
       {before && <span aria-hidden className="shrink-0 text-soft">{before}</span>}
@@ -99,7 +100,7 @@ export function NumberInput({ value, onValue, unit, percent, min = 0, max, class
           const n = readNumber(e.target.value);
           if (n === null) return onValue(null);
           let v = percent ? n / 100 : n;
-          v = Math.max(min, top === undefined ? v : Math.min(top, v));
+          v = Math.max(min, Math.min(top, v));
           onValue(v);
         }}
         onBlur={(e) => { setDraft(null); onBlur?.(e); }}

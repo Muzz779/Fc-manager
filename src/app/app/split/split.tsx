@@ -1,8 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { Button, Empty, Field, Input, Note, NumberInput, PageHead, useToast } from "@/components/ui";
-import { compareSplit, splitSampleSize } from "@/lib/engine/stats";
-import { SURE } from "@/lib/engine/verdict";
+import { SPLIT_SURE, SPLIT_SURE_EARLY, compareSplit, judgeSplit } from "@/lib/engine/stats";
 import { number, percent } from "@/lib/format";
 import { edit, useWorkspace } from "@/lib/store";
 import { newId, type Split as SplitTest } from "@/lib/workspace";
@@ -27,13 +26,9 @@ function One({ s }: { s: SplitTest }) {
   const put = (p: Partial<SplitTest>) => edit((x) => ({ splits: x.splits.map((y) => (y.id === s.id ? { ...y, ...p } : y)) }));
   const wrong = s.a.wins > s.a.trials || s.b.wins > s.b.trials;
   const ready = !wrong && s.a.trials > 0 && s.b.trials > 0;
-  const r = useMemo(() => (ready ? compareSplit(s.a, s.b) : null), [ready, s.a, s.b]);
+  const r = useMemo(() => (ready ? { ...compareSplit(s.a, s.b), ...judgeSplit(s.a, s.b) } : null), [ready, s.a, s.b]);
   const names = { a: s.a.label.trim() || "Version A", b: s.b.label.trim() || "Version B" };
-  const few = ready && s.a.wins + s.b.wins < 10;
-  const sureB = r && r.probBWins >= SURE && !few;
-  const sureA = r && r.probBWins <= 1 - SURE && !few;
-  const need = ready ? splitSampleSize(Math.max(0.001, (s.a.wins + s.b.wins) / (s.a.trials + s.b.trials)), 0.25) : 0;
-  const more = Math.max(0, need - Math.min(s.a.trials, s.b.trials));
+  const best = r?.winner ? names[r.winner] : null;
   return (
     <section aria-label={s.name || "Comparison"} className="panel p-5 sm:p-8">
       <div className="grid gap-6 md:grid-cols-2">
@@ -50,11 +45,11 @@ function One({ s }: { s: SplitTest }) {
       {r && (
         <div className="mt-7 grid items-center gap-x-10 gap-y-6 border-t border-line pt-6 lg:grid-cols-[1fr_1.1fr]" aria-live="polite">
           <div>
-            <h2 className="type-head">{sureB ? `Use “${names.b}”` : sureA ? `Use “${names.a}”` : few ? "Too few actions to say anything" : "No clear winner yet"}</h2>
+            <h2 className="type-head">{best ? `Use “${best}”` : r.few ? "Too few actions to say anything" : "No clear winner yet"}</h2>
             <p className="mt-1.5 text-soft">
               {percent(r.rateA)} acted on “{names.a}”, {percent(r.rateB)} on “{names.b}”.{" "}
-              {sureA || sureB ? `There is a ${percent(sureB ? r.probBWins : 1 - r.probBWins, 0)} chance it is truly better.`
-                : more > 0 ? `If one is really a quarter better, you need about ${number(more)} more people on each to see it.` : "With this many people, any real difference is probably small. Pick the one you prefer and test something bolder."}
+              {best ? `It is at least ${percent(r.more > 0 ? SPLIT_SURE_EARLY : SPLIT_SURE, r.more > 0 ? 1 : 0)} certain that it is truly better.`
+                : r.more > 0 ? `If one is really a quarter better, you need about ${number(r.more)} more people on each to be sure of it. Until then the lead can still flip.` : "With this many people, any real difference is probably small. Pick the one you prefer and test something bolder."}
             </p>
           </div>
           <Lift low={r.liftLow} mid={r.liftMid} high={r.liftHigh} name={names.b} />

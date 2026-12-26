@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CALIBRATION } from "@/lib/engine/calibration";
+import { CALIBRATION, SMALL_CAP, SPLIT_FALSE_WINNER } from "@/lib/engine/calibration";
 import { COLDNESS } from "@/lib/engine/forecast";
+import { SPLIT_SURE, SPLIT_SURE_EARLY } from "@/lib/engine/stats";
 import { TEST_FLOOR_USD } from "@/lib/engine/plan";
 import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR, SURE } from "@/lib/engine/verdict";
 
@@ -50,6 +51,7 @@ export default function Page() {
         <div className="measure mt-6 space-y-3">
           <p>So a campaign that costs twice your limit is told to scale about {CALIBRATION[4].scale}% of the time, and one that costs half your limit is told to stop about {CALIBRATION[0].stop}% of the time.</p>
           <p>The weak spot is the middle. When the true cost sits right on your limit, it says scale {CALIBRATION[2].scale}% of the time and stop {CALIBRATION[2].stop}% of the time. Neither costs you much, because at the limit both are nearly right. Checking every day also makes errors more common than the 90% in each verdict suggests, and these figures include that.</p>
+          <p>Those figures assume a cap of ten times your limit. With a small cap there is less evidence, so expect more bets to end unclear: at three times the limit, a campaign that costs half your limit is told to scale about {SMALL_CAP.scale}% of the time instead of {CALIBRATION[0].scale}%.</p>
           <p>Real campaigns are messier than simulated ones. Prices move, ads wear out and tracking misses things. Expect it to do somewhat worse than this.</p>
         </div>
       </section>
@@ -73,7 +75,15 @@ export default function Page() {
         <div className="measure mt-3 space-y-3">
           <p>Each number in your business gets a low, middle and high value. If you measured it, the range is narrow. If you guessed, it is wide. If you skipped it, we use a <Link href="/benchmarks" className="link">published figure</Link> with a wide range.</p>
           <p>We draw 4,000 combinations, work out the money made or lost in each, sort them, and show 50 evenly spaced ones. If 32 grains are gold, about 32 in 50 of those combinations made money. Sales arrive in whole numbers, so luck with small budgets is part of the picture too.</p>
-          <p>Once you log results on a channel, they outweigh any benchmark after a handful of sales or sign-ups.</p>
+          <p>Once you log results on a channel, we keep the combinations that explain them and drop the ones that do not. One day of clicks changes little. After a handful of sales or sign-ups, your results outweigh any benchmark.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="compare" className="mt-16">
+        <h2 id="compare" className="type-title">Comparing two versions</h2>
+        <div className="measure mt-3 space-y-3">
+          <p>We work out how many people need to see each version before a gap of a quarter would show. Once you have that many, it takes {pct(SPLIT_SURE)} certainty to name a winner. Before that it takes {(SPLIT_SURE_EARLY * 100).toFixed(1)}%, so only a very obvious gap counts early.</p>
+          <p>That is stricter than most tools, on purpose. We simulated two versions that were exactly the same, checked 20 times along the way. This rule named a false winner {SPLIT_FALSE_WINNER}% of the time. A plain 90% rule, checked daily, does it more than half the time.</p>
         </div>
       </section>
 
@@ -91,6 +101,7 @@ export default function Page() {
         <ul className="measure mt-7 list-disc space-y-2 pl-5">
           <li>A test budget is never suggested below about ${TEST_FLOOR_USD}. Ad platforms need some data before they settle.</li>
           <li>A number you measured is treated as right to within about 15%. A guess, to within about 60%.</li>
+          <li>For mobile games, we assume that after day 30 the number still playing halves each time the days double. Published figures between day 7 and day 30 fall at about that rate.</li>
           <li>Things that cost hours, such as referrals or short videos, get no forecast. Results depend on you, and we found no figures worth trusting.</li>
         </ul>
       </section>

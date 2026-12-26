@@ -38,14 +38,14 @@ export interface ModelDef {
   stages: StageDef[];
 }
 
-const PRICE_FIX = {
+const priceFix = (third: string, second = "Bundle the thing people usually buy second.") => ({
   title: "Raise what a sale is worth",
-  steps: [
-    "Offer a better version at a higher price next to the current one. Some buyers will take it.",
-    "Bundle the thing people usually buy second.",
-    "Quote the next ten buyers 10% more and count how many say no.",
-  ],
-};
+  steps: ["Offer a better version at a higher price next to the current one. Some buyers will take it.", second, third],
+});
+const marginFix = (third: string) => ({
+  title: "Keep more of each sale",
+  steps: ["List the direct costs of one typical sale. Renegotiate the biggest.", "Drop or reprice the item with the thinnest margin, and stop advertising it.", third],
+});
 
 const stage = {
   cpc: {
@@ -58,19 +58,6 @@ const stage = {
         "Cut search terms or audiences that spent money and brought nobody.",
         "Write three ads with different opening lines. Keep the one people click.",
         "Say who it is for in the first line, so the wrong people scroll past without clicking.",
-      ],
-    },
-  },
-  margin: {
-    key: "margin", label: "Share you keep", kind: "rate", scope: "economics",
-    ask: "How much of each sale is left after direct costs?",
-    help: "After materials, stock, delivery and payment fees. Before rent and your own pay.",
-    fix: {
-      title: "Keep more of each sale",
-      steps: [
-        "List the direct costs of one typical sale. Renegotiate the biggest.",
-        "Drop or reprice the item with the thinnest margin, and stop advertising it.",
-        "Set a minimum order for free delivery just above your average order.",
       ],
     },
   },
@@ -118,9 +105,14 @@ export const MODELS: Record<ModelId, ModelDef> = {
         key: "price", label: "First job value", kind: "money", scope: "economics",
         ask: "What does a typical new customer pay you for the first job?",
         help: "The middle of the range, not your best job.",
-        fix: PRICE_FIX,
+        fix: priceFix("Quote the next ten buyers 10% more and count how many say no."),
       },
-      stage.margin,
+      {
+        key: "margin", label: "Share you keep", kind: "rate", scope: "economics",
+        ask: "How much of each sale is left after direct costs?",
+        help: "After materials, stock, delivery and payment fees. Before rent and your own pay.",
+        fix: marginFix("Quote travel and materials as separate lines, so a long job cannot eat the profit."),
+      },
       {
         key: "repeat", label: "Jobs per customer", kind: "count", scope: "economics",
         ask: "How many jobs does a customer give you in a year?",
@@ -168,9 +160,14 @@ export const MODELS: Record<ModelId, ModelDef> = {
         key: "price", label: "Average order", kind: "money", scope: "economics",
         ask: "What does a typical order come to?",
         help: "Revenue divided by orders.",
-        fix: PRICE_FIX,
+        fix: priceFix("Raise the price of your best seller by 5% for two weeks and compare the profit, not the orders."),
       },
-      stage.margin,
+      {
+        key: "margin", label: "Share you keep", kind: "rate", scope: "economics",
+        ask: "How much of each sale is left after direct costs?",
+        help: "After materials, stock, delivery and payment fees. Before rent and your own pay.",
+        fix: marginFix("Set a minimum order for free delivery just above your average order."),
+      },
       {
         key: "repeat", label: "Orders per customer", kind: "count", scope: "economics",
         ask: "How many times does a customer order in a year?",
@@ -230,9 +227,21 @@ export const MODELS: Record<ModelId, ModelDef> = {
         key: "price", label: "Price per month", kind: "money", scope: "economics",
         ask: "What does a typical subscriber pay each month?",
         help: "Monthly revenue divided by subscribers.",
-        fix: PRICE_FIX,
+        fix: priceFix("Show new visitors a price 20% higher for a month. Leave existing subscribers on what they pay now.", "Put the feature your heaviest users rely on in a higher plan."),
       },
-      stage.margin,
+      {
+        key: "margin", label: "Share you keep", kind: "rate", scope: "economics",
+        ask: "How much of each sale is left after direct costs?",
+        help: "After hosting, payment fees and support. Before salaries.",
+        fix: {
+          title: "Keep more of each payment",
+          steps: [
+            "List what one customer costs you a month: hosting, paid services, support time. Cut the biggest.",
+            "Put a fair-use limit on the feature that costs you most to run.",
+            "Move people to yearly billing. One card fee replaces twelve.",
+          ],
+        },
+      },
       {
         key: "repeat", label: "Months they stay", kind: "count", scope: "economics",
         ask: "How many months does a subscriber stay?",
@@ -287,7 +296,14 @@ export const MODELS: Record<ModelId, ModelDef> = {
         key: "price", label: "Launch price", kind: "money", scope: "economics",
         ask: "What will the game cost?",
         help: "The full price, before discounts.",
-        fix: PRICE_FIX,
+        fix: {
+          title: "Raise what a copy is worth",
+          steps: [
+            "Compare your price with ten games of the same length and genre. Most first games are priced too low.",
+            "Sell a supporter edition with the soundtrack or an art book.",
+            "Set the price before launch. Raising it later annoys everyone who waited.",
+          ],
+        },
       },
       {
         key: "margin", label: "Share you keep", kind: "rate", scope: "economics",

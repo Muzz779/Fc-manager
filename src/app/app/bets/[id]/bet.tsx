@@ -13,7 +13,7 @@ import { channelById } from "@/lib/engine/channels";
 import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR, type VerdictKind } from "@/lib/engine/verdict";
 import { count, number, outOf50, shortDate, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
-import { judgeBet, newId, today, type Bet, type BetEntry } from "@/lib/workspace";
+import { MAX_ENTRIES, judgeBet, needsPrice, newId, today, type Bet, type BetEntry } from "@/lib/workspace";
 
 const patchBet = (id: string, fn: (b: Bet) => Partial<Bet>) =>
   edit((w) => ({ bets: w.bets.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)) }));
@@ -41,9 +41,12 @@ function Detail({ bet }: { bet: Bet }) {
   const kind: VerdictKind = ended ? bet.outcome ?? "unclear" : v.kind;
   const { one, many } = model.event;
   const freeTime = t.hours > 0 && w.hourlyValue <= 0;
+  const unpriced = needsPrice(t);
 
   const say: Record<VerdictKind, { title: string; text: string }> = {
-    waiting: { title: "Waiting for results", text: `Log what you spend and what comes back. Once a week is enough. The verdict needs about ${m(STOP_FLOOR * bet.targetCost)} of evidence before it will say stop.` },
+    waiting: unpriced ? { title: "No verdict without a cost", text: t.hours > 0
+      ? `You logged ${count(t.conversions, one, many)} for ${count(t.hours, "hour", "hours")} of work, but an hour of your time is priced at zero. Give it a price and the verdict appears.`
+      : `You logged ${count(t.conversions, one, many)} and nothing they cost. Add the money or hours behind them and the verdict appears.` } : { title: "Waiting for results", text: `Log what you spend and what comes back. Once a week is enough. The verdict needs about ${m(STOP_FLOOR * bet.targetCost)} of evidence before it will say stop.` },
     scale: { title: "This one works. Put more in.", text: `There is at least a 90% chance that one ${one} really costs less than ${m(bet.targetCost)}. ${channel.kind === "paid" ? "Raise the daily budget by about a fifth, wait a week, and check again. Doubling it overnight usually breaks it." : "Give it about a fifth more time each week, and check it still works. Free channels run out of easy wins before paid ones do."}` },
     stop: { title: "Stop this one", text: `There is at least a 90% chance that one ${one} really costs more than your limit of ${m(bet.targetCost)}. More money will not change that. A different idea might.` },
     unclear: { title: "Too close to call", text: `You reached the limit without a clear answer. Treat it as a no unless you can name one thing you would change, then test that as a new bet.` },
@@ -66,14 +69,15 @@ function Detail({ bet }: { bet: Bet }) {
 
       <section aria-labelledby="verdict" className="panel grid gap-x-12 gap-y-7 p-5 sm:p-8 lg:grid-cols-[1fr_1.25fr]">
         <div>
-          <VerdictWord kind={kind} />
+          <VerdictWord kind={kind} unpriced={unpriced} />
           <h2 id="verdict" className="type-title mt-4">{ended ? { scale: "It worked", stop: "It did not work", unclear: "It ended unclear", keep: "", waiting: "" }[kind] : say[kind].title}</h2>
           <p className="mt-3 text-[1.0625rem] text-soft">
             {ended ? `${count(t.conversions, one, many)} for ${m(t.cost)}${v.observedCost ? `, ${m(v.observedCost)} each` : ""}, against a limit of ${m(bet.targetCost)}.` : say[kind].text}
           </p>
-          {freeTime && <Note kind="warn" className="mt-4">You logged hours, but your time is priced at zero, so this bet looks free. <Link href="/app/numbers" className="underline">Set what an hour is worth</Link>.</Note>}
+          {freeTime && !unpriced && <Note kind="warn" className="mt-4">You logged hours, but your time is priced at zero, so this bet looks free. <Link href="/app/numbers" className="underline">Set what an hour is worth</Link>.</Note>}
           {!ended ? (
             <div className="no-print mt-6 flex flex-wrap gap-3">
+              {unpriced && t.hours > 0 && <ButtonLink href="/app/numbers#means">Price your time</ButtonLink>}
               {kind === "scale" && <ButtonLink href={`/app/bets/new?channel=${bet.channel}&cap=${tidy(bet.cap * 1.5)}`}>Start a bigger bet</ButtonLink>}
               <Button look={kind === "stop" || kind === "unclear" ? "main" : "plain"} onClick={() => setEnding(true)}>End this bet</Button>
             </div>
@@ -90,7 +94,7 @@ function Detail({ bet }: { bet: Bet }) {
               <GrainTable values={v.grains} format={m} what={`Likely true cost of one ${one}`} />
             </>
           ) : (
-            <div className="grid h-full min-h-40 place-items-center rounded-ctl bg-inset p-6 text-center text-soft">The grains appear with your first logged result.</div>
+            <div className="grid h-full min-h-40 place-items-center rounded-ctl bg-inset p-6 text-center text-soft">{unpriced ? "The grains need a cost to work from." : "The grains appear with your first logged result."}</div>
           )}
         </div>
       </section>
@@ -133,7 +137,8 @@ function Detail({ bet }: { bet: Bet }) {
         const days = new Set(rows.map((r) => r.date));
         const before = bet.entries;
         patchBet(bet.id, (b) => ({
-          entries: [...b.entries.filter((e) => !days.has(e.date)), ...rows.map((r) => ({ id: newId(), hours: 0, ...r }))].sort((a, z) => a.date.localeCompare(z.date)).slice(-800),
+          // Named by day, so the same report imported on two devices stays one set of results.
+          entries: [...b.entries.filter((e) => !days.has(e.date)), ...rows.map((r) => ({ id: `day-${r.date}`, hours: 0, ...r }))].sort((a, z) => a.date.localeCompare(z.date)).slice(-MAX_ENTRIES),
         }));
         toast(`Imported ${count(rows.length, "day", "days")}`, { label: "Undo", run: () => patchBet(bet.id, () => ({ entries: before })) });
       }} />
@@ -151,14 +156,15 @@ function LogForm({ bet, effort }: { bet: Bet; effort: boolean }) {
   const form = useRef<HTMLFormElement>(null);
   const symbol = symbolOf(w.currency);
   const num = (k: "cost" | "hours" | "clicks" | "conversions", label: string, before?: string) => (
-    <Field label={label}>{(p) => <NumberInput {...p} key={round} value={f[k]} unit={before ? { before } : undefined} onValue={(x) => setF((s) => ({ ...s, [k]: x }))} />}</Field>
+    <Field label={label}>{(p) => <NumberInput {...p} key={round} value={f[k]} unit={before ? { before } : undefined} max={k === "hours" ? 1e4 : undefined} onValue={(x) => setF((s) => ({ ...s, [k]: x }))} />}</Field>
   );
   return (
     <form ref={form} noValidate className="no-print mt-3 rounded-panel bg-panel p-5" onSubmit={(e) => {
       e.preventDefault();
       if (!f.date || f.date > today()) return setError(f.date ? "That date is in the future" : "Pick a date");
       if (!f.cost && !f.hours && !f.conversions && !f.clicks) return setError("Fill in at least one number");
-      const entry: BetEntry = { id: newId(), date: f.date, cost: f.cost ?? 0, hours: f.hours ?? 0, clicks: f.clicks ?? 0, conversions: Math.round(f.conversions ?? 0) };
+      if (bet.entries.length >= MAX_ENTRIES) return setError(`This bet already holds ${MAX_ENTRIES} results, which is the most it can. End it and start a new one.`);
+      const entry: BetEntry = { id: newId(), date: f.date, cost: f.cost ?? 0, hours: f.hours ?? 0, clicks: f.clicks ?? 0, conversions: f.conversions ?? 0 };
       patchBet(bet.id, (b) => ({ entries: [...b.entries, entry].sort((a, z) => a.date.localeCompare(z.date)) }));
       setF(blank()); setRound((r) => r + 1); setError(null);
       toast("Results added");

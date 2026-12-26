@@ -126,8 +126,12 @@ export function readCsv(text: string, opts: { dayFirst?: boolean } = {}): CsvRes
     byDate.set(date, row);
   }
   if (!byDate.size) return { error: "no-rows" };
+  // Google shares one sale between several clicks, so a day can hold 0.4 of one. Keep the fraction:
+  // rounding each day would turn ten sales into none.
+  const cents = (v: number) => Math.round(v * 100) / 100;
   return {
-    rows: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    rows: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+      .map((r) => ({ ...r, cost: cents(r.cost), clicks: Math.round(r.clicks), conversions: cents(r.conversions) })),
     skipped,
     columns: {
       date: head[col.date], cost: head[col.cost],

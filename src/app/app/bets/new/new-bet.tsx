@@ -5,11 +5,12 @@ import { symbolOf } from "@/components/app/details";
 import { useBusiness } from "@/components/app/use";
 import { Button, ButtonLink, Field, Input, Note, NumberInput, PageHead, Select, Textarea } from "@/components/ui";
 import { channelById, channelsFor, channelWhy, type ChannelId } from "@/lib/engine/channels";
+import { addDays } from "@/lib/engine/launch";
 import { testBudget } from "@/lib/engine/plan";
 import { STOP_FLOOR } from "@/lib/engine/verdict";
 import { count, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
-import { defaultTargetCost, newId, toBusiness, today } from "@/lib/workspace";
+import { MAX_BETS, defaultTargetCost, newId, toBusiness, today } from "@/lib/workspace";
 
 export function NewBet() {
   const { w, model, m } = useBusiness();
@@ -34,11 +35,14 @@ export function NewBet() {
   const enough = effort ? Math.max(STOP_FLOOR * targetCost, channel.hours * (hourly ?? 0)) : testBudget(toBusiness(w), channel);
   const limit = cap ?? tidy(enough);
   const symbol = symbolOf(w.currency);
+  const latest = addDays(today(), 366);
   const errors = {
     name: name.trim() ? null : "Name it after the one thing you are testing",
     hourly: effort && !hourly ? "Without this, hours cost nothing and every free channel looks brilliant" : null,
     target: targetCost > 0 ? null : "Set a limit above zero",
     cap: limit > 0 ? null : "Set a cap above zero",
+    start: start >= "2000-01-01" && start <= latest ? null : "Pick a date within the next year",
+    full: w.bets.length < MAX_BETS ? null : `This business already has ${MAX_BETS} bets. Delete an old one first.`,
   };
   const tooSmall = limit < STOP_FLOOR * targetCost * 0.999;
 
@@ -54,7 +58,7 @@ export function NewBet() {
       const bet = newId();
       edit((x) => ({
         hourlyValue: effort ? hourly ?? 0 : x.hourlyValue,
-        bets: [...x.bets, { id: bet, name: name.trim(), channel: id, why: why.trim(), cap: limit, targetCost, start: start || today(), status: "running", entries: [] }],
+        bets: [...x.bets, { id: bet, name: name.trim(), channel: id, why: why.trim(), cap: limit, targetCost, start, status: "running", entries: [] }],
       }));
       router.push(`/app/bets/${bet}`);
     }}>
@@ -90,13 +94,14 @@ export function NewBet() {
             <Field label="Most you will risk in total" help={effort ? "Money plus your hours." : "The bet stops here, whatever happens."} error={tried ? errors.cap : null}>
               {(p) => <NumberInput {...p} value={limit} unit={{ before: symbol }} onValue={(v) => setCap(v ?? 0)} />}
             </Field>
-            <Field label="Start date">
-              {(p) => <Input {...p} type="date" value={start} onChange={(e) => setStart(e.target.value)} />}
+            <Field label="Start date" error={tried ? errors.start : null}>
+              {(p) => <Input {...p} type="date" max={latest} value={start} onChange={(e) => setStart(e.target.value)} />}
             </Field>
           </div>
           {targetCost > target0 * 1.05 && target0 > 0 && <Note kind="warn">At {m(targetCost)} each you would miss your own target return. Only do this if your numbers page is out of date.</Note>}
           {tooSmall && <Note kind="warn">This cap is too small to give an answer. Below {m(STOP_FLOOR * targetCost)} the result is mostly luck.</Note>}
           {!effort && w.monthlyBudget > 0 && limit > w.monthlyBudget && <Note kind="warn">The cap is above your monthly budget of {m(w.monthlyBudget)}.</Note>}
+          {tried && errors.full && <Note kind="bad">{errors.full}</Note>}
           <div className="flex flex-wrap gap-3"><Button type="submit">Start the bet</Button><ButtonLink look="plain" href="/app/bets">Cancel</ButtonLink></div>
         </div>
         <aside aria-labelledby="how">

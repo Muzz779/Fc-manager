@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRng, samplePoisson } from "@/lib/engine/stats";
 import { TEST_MULTIPLE_FOR_TESTS, simulateRule } from "./simulate";
 import { decide, judge, STOP_FLOOR } from "@/lib/engine/verdict";
-import { CALIBRATION } from "@/lib/engine/calibration";
+import { CALIBRATION, SMALL_CAP } from "@/lib/engine/calibration";
 
 /**
  * The claims on /how-it-decides are checked here. Each row runs thousands of fake campaigns with a
@@ -18,6 +18,10 @@ describe("the verdict rule, checked daily for 28 days", () => {
       expect(r.stop * 100).toBeLessThan(row.stop + 3);
     });
   }
+  it("is honest about how little a small cap can prove", () => {
+    expect(simulateRule(SMALL_CAP.truth, 5000, 42, 3).scale * 100).toBeGreaterThan(SMALL_CAP.scale - 3);
+    expect(simulateRule(SMALL_CAP.truth, 5000, 42, 3).scale * 100).toBeLessThan(SMALL_CAP.scale + 3);
+  });
   it("almost never backs a campaign twice as dear as target, or kills one twice as good", () => {
     expect(simulateRule(2, 8000, 9).scale).toBeLessThan(0.02);
     expect(simulateRule(0.5, 8000, 9).stop).toBeLessThan(0.025);
@@ -39,6 +43,17 @@ describe("verdict edges", () => {
   });
   it("scales on steady proof", () => expect(decide({ ...base, cost: 500, conversions: 11 }).kind).toBe("scale"));
   it("calls it unclear at the cap", () => expect(decide({ ...base, cost: 1000, conversions: 10 }).kind).toBe("unclear"));
+  it("never promises an answer sooner than the rule can give one", () => {
+    // Nothing back after one limit's worth of spend: the rule cannot say stop before three.
+    expect(judge({ ...base, cost: 100, conversions: 0 }).moreSpend).toBeCloseTo(200, 0);
+    for (const [cost, conversions] of [[50, 0], [150, 1], [250, 1], [200, 3], [260, 0]]) {
+      const { moreSpend, kind } = judge({ ...base, cap: 1e6, cost, conversions });
+      expect(kind).toBe("keep");
+      if (moreSpend === null) continue;
+      const pace = conversions ? (1 + conversions) / (Math.LN2 * 100 + cost) : 0;
+      expect(decide({ ...base, cap: 1e6, cost: cost + moreSpend + 1, conversions: conversions + pace * (moreSpend + 1) }).kind).not.toBe("keep");
+    }
+  });
   it("survives a zero target", () => expect(decide({ ...base, targetCost: 0, cost: 50, conversions: 1 }).kind).toBe("waiting"));
   it("reports a cost range that contains the truth about 80% of the time", () => {
     const rng = createRng(5);

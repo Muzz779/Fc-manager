@@ -4,7 +4,7 @@ import { Button, Empty, Field, Input, Note, PageHead } from "@/components/ui";
 import { download } from "@/lib/download";
 import { cx } from "@/lib/cx";
 import { SOURCES } from "@/lib/data/sources";
-import { LAUNCH, STEAM_EVENTS, addDays, daysBetween, taskDate, toIcs, type FixedEvent, type LaunchTask } from "@/lib/engine/launch";
+import { LAUNCH, STEAM_EVENTS, addDays, daysBetween, missedFest, schedule, toIcs, type FixedEvent, type LaunchTask } from "@/lib/engine/launch";
 import { count, shortDate } from "@/lib/format";
 import { slug } from "@/lib/links";
 import { edit, useWorkspace } from "@/lib/store";
@@ -20,13 +20,14 @@ export function LaunchPlan() {
   const setDate = (d: string) => edit(() => ({ launchDate: /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= "2020-01-01" && d <= "2099-12-31" ? d : undefined }));
   const rows = useMemo<Row[]>(() => {
     if (!date) return [];
-    const tasks: Row[] = plan.tasks.map((task) => ({ task, date: taskDate(task, date) }));
-    const first = addDays(date, plan.tasks[0].week * 7);
+    const tasks: Row[] = schedule(w.model, date);
+    const first = tasks[0].date;
     const events: Row[] = w.model === "steam" ? STEAM_EVENTS.filter((e) => e.end >= first && e.start <= addDays(date, 60) && e.end >= day).map((event) => ({ event, date: event.start })) : [];
     return [...tasks, ...events].sort((a, b) => a.date.localeCompare(b.date));
-  }, [date, plan, w.model, day]);
-  const clash = date && w.model === "steam" ? STEAM_EVENTS.find((e) => date >= e.start && date <= e.end && e.id !== "next-reg-27") : undefined;
-  const late = plan.tasks.filter((t) => date && !w.doneTasks.includes(t.id) && taskDate(t, date) < day);
+  }, [date, w.model, day]);
+  const noFest = date && w.model === "steam" ? missedFest(date) : null;
+  const clash = date && w.model === "steam" ? STEAM_EVENTS.find((e) => date >= e.start && date <= e.end && e.end !== e.start) : undefined;
+  const late = rows.filter((r) => "task" in r && !w.doneTasks.includes(r.task.id) && r.date < day);
   const left = date ? daysBetween(day, date) : 0;
 
   return (
@@ -48,6 +49,7 @@ export function LaunchPlan() {
       {date && late.length >= 4 && (
         <Note kind="warn" className="mt-6 !text-base"><strong>{late.length} tasks are already overdue.</strong> Moving the date costs you nothing today. Launching unprepared costs you the launch.</Note>
       )}
+      {noFest && <Note className="mt-6 !text-base">{noFest}</Note>}
       {date && (
         <ol className="mt-9">
           {rows.map((r, i) => {

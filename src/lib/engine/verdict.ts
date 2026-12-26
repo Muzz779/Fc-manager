@@ -89,7 +89,7 @@ export function judge(input: VerdictInput): Verdict {
     costPerEvent: { low: costAt(0.1), mid: costAt(0.5), high: costAt(0.9) },
     observedCost: conversions > 0 ? cost / conversions : null,
     grains: Array.from({ length: 50 }, (_, i) => costAt((i + 0.5) / 50)),
-    moreSpend: kind === "keep" ? spendToSettle(shape, rate, targetCost, conversions) : null,
+    moreSpend: kind === "keep" ? spendToSettle(shape, rate, input) : null,
     holdUp:
       kind === "keep" && probGood >= SURE
         ? conversions < MIN_CONVERSIONS_TO_SCALE ? "conversions" : "days"
@@ -97,12 +97,13 @@ export function judge(input: VerdictInput): Verdict {
   };
 }
 
-function spendToSettle(shape: number, rate: number, targetCost: number, conversions: number): number | null {
-  const pace = shape / rate;
-  for (let k = 0.5; k <= 30; k += 0.5) {
+function spendToSettle(shape: number, rate: number, { cost, conversions, targetCost }: VerdictInput): number | null {
+  // With nothing to show yet, the only pace we have seen is none at all.
+  const pace = conversions > 0 ? shape / rate : 0;
+  for (let k = 0.1; k <= 30; k += 0.1) {
     const extra = k * targetCost;
     const p = probAtOrUnder(shape + pace * extra, rate + extra, targetCost);
-    if (p <= 1 - SURE) return extra;
+    if (p <= 1 - SURE && cost + extra >= STOP_FLOOR * targetCost * 0.999) return extra;
     if (p >= SURE && conversions + pace * extra >= MIN_CONVERSIONS_TO_SCALE) return extra;
   }
   return null;

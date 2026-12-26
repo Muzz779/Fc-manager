@@ -11,8 +11,10 @@ export interface LaunchTask {
 
 const T = (id: string, week: number, title: string, why: string, source?: string): LaunchTask => ({ id, week, title, why, source });
 
-/** Dated by Valve, so it is placed by calendar and not by weeks. See taskDate. */
+/** Dated by Valve, so it is placed by calendar and not by weeks. See schedule. */
 const NEXT_FEST_TASK = "st-next";
+/** Weeks before Next Fest that these must be finished, whatever the release date. */
+const BEFORE_FEST: Record<string, number> = { "st-page": 14, "st-list": 12, "st-creators": 8, "st-demo": 6, "st-keys": 4 };
 
 export const LAUNCH: Record<ModelId, { event: string; tasks: LaunchTask[] }> = {
   steam: {
@@ -115,8 +117,9 @@ export interface FixedEvent {
 export const STEAM_EVENTS: FixedEvent[] = [
   { id: "winter-26", name: "Steam Winter Sale", start: "2026-12-17", end: "2027-01-04", note: "Avoid releasing inside a big sale." },
   { id: "spring-27", name: "Steam Spring Sale", start: "2027-03-18", end: "2027-03-25", note: "Your game must be out 30 days before to join." },
-  { id: "next-reg-27", name: "Next Fest registration closes", start: "2027-04-25", end: "2027-04-25", note: "11:59pm Pacific, for the June edition." },
-  { id: "next-27", name: "Steam Next Fest", start: "2027-06-14", end: "2027-06-21", note: "The first of 2027. February's was cancelled." },
+  { id: "fest-reg-27", name: "Next Fest registration closes", start: "2027-04-25", end: "2027-04-25", note: "11:59pm Pacific, for the June edition." },
+  { id: "demo-due-27", name: "Next Fest demo and store page due for review", start: "2027-05-10", end: "2027-05-10", note: "Meet this and creators can play it in the press preview from 3 June." },
+  { id: "next-27", name: "Steam Next Fest", start: "2027-06-14", end: "2027-06-21", note: "The first of 2027, as February's was cancelled. The next is planned for October 2027, without dates yet." },
   { id: "summer-27", name: "Steam Summer Sale", start: "2027-06-24", end: "2027-07-08", note: "Avoid releasing inside a big sale." },
 ];
 
@@ -125,19 +128,46 @@ export function addDays(isoDate: string, days: number): string {
   t.setUTCDate(t.getUTCDate() + days);
   return t.toISOString().slice(0, 10);
 }
-/**
- * When a task is due. Next Fest happens on Valve's dates, not a fixed number of weeks before a
- * release, so that task moves to the last edition that ends before the game comes out.
- */
-export function taskDate(task: LaunchTask, launch: string): string {
-  if (task.id === NEXT_FEST_TASK) {
-    const fest = STEAM_EVENTS.filter((e) => e.id.startsWith("next-") && !e.id.startsWith("next-reg") && e.end < launch).at(-1);
-    if (fest && daysBetween(fest.end, launch) < 200) return fest.start;
-  }
-  return addDays(launch, task.week * 7);
-}
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
+
+const NEXT_FESTS = STEAM_EVENTS.filter((e) => e.id.startsWith("next-"));
+/** Longer than this between Next Fest and release, and the wishlists have gone cold. */
+const FEST_REACH_DAYS = 200;
+
+/** The last Next Fest with published dates that ends before the release. Unreleased games only. */
+export function nextFestFor(launch: string): FixedEvent | null {
+  const fest = NEXT_FESTS.filter((e) => e.end < launch).at(-1);
+  return fest && daysBetween(fest.end, launch) < FEST_REACH_DAYS ? fest : null;
+}
+
+export interface DatedTask { task: LaunchTask; date: string }
+
+/**
+ * Every task with its due date. Next Fest happens on Valve's dates, not a number of weeks before a
+ * release, so the work that has to be ready for it moves with it. When no published edition fits,
+ * the Next Fest task has no date and is left out: the screen says why.
+ */
+export function schedule(model: ModelId, launch: string): DatedTask[] {
+  const fest = model === "steam" ? nextFestFor(launch) : null;
+  return LAUNCH[model].tasks.flatMap((task) => {
+    if (task.id === NEXT_FEST_TASK) return fest ? [{ task, date: fest.start }] : [];
+    const usual = addDays(launch, task.week * 7);
+    const lead = BEFORE_FEST[task.id];
+    const needed = fest && lead ? addDays(fest.start, -lead * 7) : usual;
+    return [{ task, date: needed < usual ? needed : usual }];
+  }).sort((x, y) => x.date.localeCompare(y.date) || x.task.week - y.task.week);
+}
+
+/** Why there is no Next Fest on the plan, in words for the owner. */
+export function missedFest(launch: string): string | null {
+  if (nextFestFor(launch)) return null;
+  const first = NEXT_FESTS[0];
+  return launch <= first.end
+    ? `Next Fest is not on this plan. It is for games that are not out yet, and the next one runs ${words(first.start)} to ${words(first.end)}, which is too late for your release.`
+    : "Next Fest is not on this plan, because Valve has not published an edition close enough to this date. The next one after June 2027 is planned for October 2027. Watch Steamworks for dates, and have a demo ready six weeks before.";
+}
+const words = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, (c) => `\\${c}`);
 /** Lines over 75 bytes must be folded, without splitting a character. */

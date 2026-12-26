@@ -1,6 +1,7 @@
+import { SPLIT_FALSE_WINNER } from "@/lib/engine/calibration";
 import { describe, expect, it } from "vitest";
 import {
-  compareSplit, createRng, fromRange, gammaCdf, gammaQuantile, lnGamma, quantile,
+  compareSplit, createRng, fromRange, gammaCdf, gammaQuantile, judgeSplit, lnGamma, quantile,
   sampleGamma, sampleNormal, samplePoisson, splitSampleSize,
 } from "@/lib/engine/stats";
 
@@ -62,6 +63,35 @@ describe("split test", () => {
   it("matches the closed form for one trial each", () => {
     // P(B>A) with A~Beta(1,2), B~Beta(2,1) is 5/6.
     expect(compareSplit({ trials: 1, wins: 0 }, { trials: 1, wins: 1 }).probBWins).toBeCloseTo(5 / 6, 3);
+  });
+  it("copes with wildly different sizes", () => {
+    expect(compareSplit({ trials: 1e9, wins: 1e6 }, { trials: 100, wins: 50 }).probBWins).toBeCloseTo(1, 6);
+    expect(compareSplit({ trials: 100, wins: 50 }, { trials: 1e9, wins: 1e6 }).probBWins).toBeCloseTo(0, 6);
+    expect(compareSplit({ trials: 1e9, wins: 1e6 }, { trials: 1e9, wins: 1e6 }).probBWins).toBeCloseTo(0.5, 6);
+  });
+  it("rarely names a winner between identical versions, even when checked 20 times", () => {
+    const run = (lift: number, runs: number) => {
+      const rng = createRng(11);
+      const step = Math.round(splitSampleSize(0.2, 0.25) / 10);
+      let named = 0;
+      for (let i = 0; i < runs; i++) {
+        const a = { trials: 0, wins: 0 };
+        const b = { trials: 0, wins: 0 };
+        for (let look = 0; look < 20; look++) {
+          for (let k = 0; k < step; k++) { a.trials++; b.trials++; if (rng() < 0.2) a.wins++; if (rng() < 0.2 * (1 + lift)) b.wins++; }
+          if (judgeSplit(a, b).winner) { named++; break; }
+        }
+      }
+      return (named / runs) * 100;
+    };
+    // 400 runs leave about 1.2 points of noise either way.
+    expect(Math.abs(run(0, 400) - SPLIT_FALSE_WINNER)).toBeLessThan(3.5);
+    expect(run(0.25, 150)).toBeGreaterThan(85);
+  }, 60_000);
+  it("does not make anyone wait when the gap is obvious", () => {
+    expect(judgeSplit({ trials: 200, wins: 20 }, { trials: 200, wins: 60 }).winner).toBe("b");
+    expect(judgeSplit({ trials: 412, wins: 19 }, { trials: 398, wins: 34 }).winner).toBeNull();
+    expect(judgeSplit({ trials: 5, wins: 0 }, { trials: 5, wins: 5 }).winner).toBeNull();
   });
   it("gives the textbook sample size", () => {
     // 5% to 6%, 80% power, 5% two-sided: about 8,158 per arm.

@@ -141,6 +141,9 @@ export function gammaCdf(a: number, x: number): number {
   return Math.max(0, 1 - front * h);
 }
 
+/** Share of a bell curve below z. */
+export const normalCdf = (z: number): number => (1 + Math.sign(z) * gammaCdf(0.5, (z * z) / 2)) / 2;
+
 export function gammaQuantile(shape: number, rate: number, p: number): number {
   let lo = 0;
   let hi = shape + 10 * Math.sqrt(shape) + 20;
@@ -163,39 +166,50 @@ export interface SplitResult {
   liftHigh: number;
 }
 
-/** Bayesian split test with flat Beta(1,1) priors, by numerical integration (no sampling noise). */
-export function compareSplit(
-  a: { trials: number; wins: number },
-  b: { trials: number; wins: number },
-): SplitResult {
-  const params = [a, b].map((v) => ({ alpha: 1 + v.wins, beta: 1 + v.trials - v.wins }));
+/** Where a Beta belief puts its weight, on a grid fitted to that belief alone. */
+function betaGrid({ alpha, beta }: { alpha: number; beta: number }) {
   const N = 4000;
-  const spread = params.map(({ alpha, beta }) => {
-    const n = alpha + beta;
-    const mean = alpha / n;
-    return { mean, sd: Math.sqrt((mean * (1 - mean)) / (n + 1)) };
-  });
-  const lo = Math.max(0, Math.min(...spread.map((s) => s.mean - 9 * s.sd)));
-  const hi = Math.min(1, Math.max(...spread.map((s) => s.mean + 14 * s.sd)));
+  const n = alpha + beta;
+  const mean = alpha / n;
+  const sd = Math.sqrt((mean * (1 - mean)) / (n + 1));
+  const lo = Math.max(0, mean - 9 * sd);
+  const hi = Math.min(1, mean + 14 * sd);
   const step = (hi - lo) / N;
-  const mass = params.map(({ alpha, beta }) => {
-    const lnB = lnGamma(alpha) + lnGamma(beta) - lnGamma(alpha + beta);
-    const m = new Float64Array(N);
-    let total = 0;
-    for (let i = 0; i < N; i++) {
-      const x = lo + (i + 0.5) * step;
-      m[i] = Math.exp((alpha - 1) * Math.log(x) + (beta - 1) * Math.log(1 - x) - lnB);
-      total += m[i];
-    }
-    for (let i = 0; i < N; i++) m[i] /= total;
-    return m;
-  });
-  let cdfA = 0;
-  let win = 0;
+  const logs = new Float64Array(N);
+  let top = -Infinity;
   for (let i = 0; i < N; i++) {
-    win += mass[1][i] * (cdfA + mass[0][i] / 2);
-    cdfA += mass[0][i];
+    const x = lo + (i + 0.5) * step;
+    logs[i] = (alpha - 1) * Math.log(x) + (beta - 1) * Math.log1p(-x);
+    if (logs[i] > top) top = logs[i];
   }
+  const mass = logs.map((l) => Math.exp(l - top));
+  const total = mass.reduce((t, m) => t + m, 0);
+  const below = new Float64Array(N + 1);
+  for (let i = 0; i < N; i++) below[i + 1] = below[i] + mass[i] / total;
+  return {
+    each: (fn: (x: number, weight: number) => void) => { for (let i = 0; i < N; i++) fn(lo + (i + 0.5) * step, mass[i] / total); },
+    cdf: (x: number) => {
+      const at = Math.min(N, Math.max(0, (x - lo) / step));
+      const i = Math.min(N - 1, Math.floor(at));
+      return below[i] + (below[i + 1] - below[i]) * (at - i);
+    },
+  };
+}
+
+export interface Arm { trials: number; wins: number }
+const beliefIn = (v: Arm) => ({ alpha: 1 + v.wins, beta: 1 + v.trials - v.wins });
+
+/** Chance that B's true rate beats A's. Flat Beta(1,1) priors, numerical integration, no sampling noise. */
+export function probBetter(a: Arm, b: Arm): number {
+  const ga = betaGrid(beliefIn(a));
+  let win = 0;
+  betaGrid(beliefIn(b)).each((x, weight) => { win += weight * ga.cdf(x); });
+  return win;
+}
+
+/** Bayesian split test: who is ahead, and by how much. */
+export function compareSplit(a: Arm, b: Arm): SplitResult {
+  const params = [a, b].map(beliefIn);
   const rng = createRng(7);
   const lifts = new Float64Array(6000);
   for (let i = 0; i < lifts.length; i++) {
@@ -207,7 +221,7 @@ export function compareSplit(
   }
   lifts.sort();
   return {
-    probBWins: win,
+    probBWins: probBetter(a, b),
     rateA: a.trials ? a.wins / a.trials : 0,
     rateB: b.trials ? b.wins / b.trials : 0,
     liftLow: quantile(lifts, 0.1),
@@ -229,4 +243,25 @@ export function splitSampleSize(baseRate: number, relativeLift: number): number 
       2,
     ) / Math.pow(p2 - p1, 2);
   return Math.ceil(n);
+}
+
+/** How sure we must be before naming a winner once enough people have seen both. */
+export const SPLIT_SURE = 0.99;
+/** Before that, only a gap this obvious counts. */
+export const SPLIT_SURE_EARLY = 0.999;
+
+/**
+ * Names a winner between two versions. "Enough people" means enough to detect a gap of a quarter.
+ * Looking every day at a plain 90% rule calls a winner between identical versions more than half
+ * the time. tests/unit/stats.test.ts measures the rate we publish for this one.
+ */
+export function judgeSplit(a: Arm, b: Arm) {
+  const rate = (a.wins + b.wins) / Math.max(1, a.trials + b.trials);
+  const need = splitSampleSize(Math.max(0.001, rate), 0.25);
+  const more = Math.max(0, need - Math.min(a.trials, b.trials));
+  const p = probBetter(a, b);
+  const sure = more > 0 ? SPLIT_SURE_EARLY : SPLIT_SURE;
+  const few = a.wins + b.wins < 10;
+  const winner = few ? null : p >= sure ? "b" as const : p <= 1 - sure ? "a" as const : null;
+  return { winner, need, more, few };
 }

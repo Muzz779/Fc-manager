@@ -1,10 +1,10 @@
 import { channelById, channelsFor, channelWhy } from "./engine/channels";
-import { resolveStages, unknowns } from "./engine/forecast";
-import { LAUNCH, STEAM_EVENTS, daysBetween, taskDate } from "./engine/launch";
+import { resolveStages, unknowns, type Mood } from "./engine/forecast";
+import { STEAM_EVENTS, daysBetween, schedule } from "./engine/launch";
 import { MODELS } from "./engine/models";
 import { bottleneck, buildPlan, type Plan } from "./engine/plan";
 import { count, money, number, percent, shortDate } from "./format";
-import { judgeBet, learnedByChannel, toBusiness, type Workspace } from "./workspace";
+import { judgeBet, learnedByChannel, needsPrice, toBusiness, type Workspace } from "./workspace";
 
 export interface NextStep {
   id: string;
@@ -24,23 +24,30 @@ export const planFor = (w: Workspace): Plan =>
   buildPlan(toBusiness(w), w.monthlyBudget, w.weeklyHours, learnedByChannel(w));
 
 /**
- * What the owner's own paid bets say about clicks turning into enquiries, orders or sign-ups,
- * when that clearly disagrees with the figure the forecast is using.
+ * What the owner's own paid bets say about clicks turning into enquiries, orders or sign-ups, when
+ * that clearly disagrees with the figure the forecast is using for those same channels. People who
+ * were searching and people who were scrolling behave differently, so the two are never mixed.
  */
-export function seenRate(w: Workspace): { rate: number; assumed: number; clicks: number } | null {
-  const now = resolveStages(toBusiness(w)).convert;
-  if (!now || (now.own && w.numbers.convert?.sure)) return null;
-  let clicks = 0;
-  let won = 0;
+export function seenRate(w: Workspace): { rate: number; assumed: number; clicks: number; ads: Mood } | null {
+  if (w.numbers.convert?.sure) return null;
+  const b = toBusiness(w);
+  const by = new Map<Mood, { clicks: number; won: number; assumed: number }>();
   for (const bet of w.bets) {
-    if (channelById(bet.channel).kind !== "paid") continue;
-    for (const e of bet.entries) if (e.clicks > 0) { clicks += e.clicks; won += e.conversions; }
+    const channel = channelById(bet.channel);
+    if (channel.kind !== "paid" || !channel.mood) continue;
+    const assumed = resolveStages(b, channel).convert?.mid;
+    if (!assumed) continue;
+    const t = by.get(channel.mood) ?? { clicks: 0, won: 0, assumed: 0 };
+    for (const e of bet.entries) if (e.clicks > 0) { t.clicks += e.clicks; t.won += e.conversions; t.assumed += e.clicks * assumed; }
+    by.set(channel.mood, t);
   }
-  if (clicks < 100 || won < 5) return null;
-  const rate = Math.min(0.98, won / clicks);
+  const [ads, t] = [...by].sort((x, y) => y[1].clicks - x[1].clicks)[0] ?? [];
+  if (!ads || !t || t.clicks < 100 || t.won < 5) return null;
+  const rate = Math.min(0.98, t.won / t.clicks);
+  const assumed = t.assumed / t.clicks;
   // Two standard errors away, and far enough to matter.
-  const noise = (2 * Math.sqrt(won)) / clicks;
-  return Math.abs(rate - now.mid) > noise && (rate / now.mid > 1.25 || now.mid / rate > 1.25) ? { rate, assumed: now.mid, clicks } : null;
+  const noise = (2 * Math.sqrt(t.won)) / t.clicks;
+  return Math.abs(rate - assumed) > noise && (rate / assumed > 1.25 || assumed / rate > 1.25) ? { rate, assumed, clicks: t.clicks, ads } : null;
 }
 
 /** What to do now, most important first. */
@@ -69,6 +76,13 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
   }
   for (const { bet, v } of judged) {
     if (v.kind !== "keep" && v.kind !== "waiting") continue;
+    if (needsPrice(v.totals)) {
+      const hours = v.totals.hours > 0;
+      steps.push({ id: `price-${bet.id}`, urgent: true, href: hours ? "/app/numbers#means" : `/app/bets/${bet.id}`, cta: hours ? "Price your time" : "Add the cost",
+        title: `Say what “${bet.name}” cost`,
+        why: hours ? "You logged hours, but an hour of your time is priced at zero. Until it has a price, this bet cannot get a verdict." : `You logged ${event.many} and no cost. Add the money or hours behind them and the verdict appears.` });
+      continue;
+    }
     const since = daysBetween(v.totals.last ?? bet.start, day);
     if (since >= STALE_DAYS) {
       steps.push({ id: `log-${bet.id}`, urgent: true, href: `/app/bets/${bet.id}`, cta: "Add results", title: `Add results for “${bet.name}”`,
@@ -107,18 +121,16 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
     steps.push({ id: `leak-${leak.key}`, href: "/app/forecast#leaks", cta: "See how", title: leak.def.fix.title,
       why: `Getting “${leak.def.label.toLowerCase()}” to a good level would bring back ${Math.round((leak.gain - 1) * 100)}% more from the same spend. Nothing else on your list does as much.` });
   }
-  const gap = unknowns(toBusiness(w), plan.paid[0]?.channel).find((u) => u.def.scope !== "traffic" && !w.numbers[u.key]?.sure);
+  const gap = unknowns(toBusiness(w), plan.paid[0]?.channel, learnedByChannel(w)[plan.paid[0]?.channel.id]).find((u) => u.def.scope !== "traffic" && !w.numbers[u.key]?.sure);
   if (gap && !(seen && gap.key === "convert") && gap.share > 0.15) {
     steps.push({ id: `find-${gap.key}`, href: "/app/numbers", cta: "Add the number", title: `Find out: ${gap.def.ask.charAt(0).toLowerCase()}${gap.def.ask.slice(1)}`,
       why: `${w.numbers[gap.key] ? "You marked this as a guess" : "You have not told us this"}, and it causes ${Math.round(gap.share * 100)}% of the doubt in your forecast. ${gap.def.help}` });
   }
 
   if (w.launchDate) {
-    const due = LAUNCH[w.model].tasks
-      .filter((t) => !w.doneTasks.includes(t.id))
-      .map((t) => ({ t, date: taskDate(t, w.launchDate!) }))
-      .filter(({ date }) => daysBetween(day, date) <= 7)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const due = schedule(w.model, w.launchDate)
+      .map(({ task: t, date }) => ({ t, date }))
+      .filter(({ t, date }) => !w.doneTasks.includes(t.id) && daysBetween(day, date) <= 7);
     if (due.length) {
       const [{ t, date }] = due;
       const late = daysBetween(date, day);
@@ -126,7 +138,7 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
         why: `${late > 0 ? `Was due ${shortDate(date)}` : late === 0 ? "Due today" : `Due ${shortDate(date)}`} for your launch.${due.length > 1 ? ` ${count(due.length - 1, "other task is", "other tasks are")} also due.` : ""}` });
     }
   } else if (w.model === "steam") {
-    const next = STEAM_EVENTS.find((e) => e.id === "next-reg-27" && e.start >= day);
+    const next = STEAM_EVENTS.find((e) => e.id === "fest-reg-27" && e.start >= day);
     if (next) {
       steps.push({ id: "steam-dates", href: "/app/launch", cta: "Set a date", title: "Pick a release date",
         why: `Next Fest registration closes ${shortDate(next.start, true)}. Setting a date shows whether you can make it.` });

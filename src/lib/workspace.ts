@@ -5,6 +5,10 @@ import { targetCost } from "./engine/plan";
 import { judge, type Verdict } from "./engine/verdict";
 import { daysBetween } from "./engine/launch";
 
+/** About two years of daily results. */
+export const MAX_ENTRIES = 800;
+export const MAX_BETS = 300;
+
 const money = z.number().finite().min(0).max(1e12);
 const text = (max: number) => z.string().max(max);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)));
@@ -26,7 +30,7 @@ export const betSchema = z.object({
   outcome: z.enum(["scale", "stop", "unclear"]).optional(),
   endedOn: day.optional(),
   lesson: text(1000).optional(),
-  entries: z.array(entrySchema).max(800),
+  entries: z.array(entrySchema).max(MAX_ENTRIES),
 });
 const variant = z.object({ label: text(80), trials: money, wins: money });
 export const workspaceSchema = z.object({
@@ -39,10 +43,12 @@ export const workspaceSchema = z.object({
   site: text(300),
   monthlyBudget: money, weeklyHours: z.number().finite().min(0).max(168), hourlyValue: money,
   targetReturn: z.number().finite().min(1).max(20),
-  numbers: z.partialRecord(stageKey, z.object({ value: z.number().finite().positive().max(1e9), sure: z.boolean() })),
+  numbers: z.partialRecord(stageKey, z.object({
+    value: z.number().finite().positive().max(1e12), sure: z.boolean(), ads: z.enum(["searching", "browsing"]).optional(),
+  })),
   launchDate: day.optional(),
   doneTasks: z.array(text(60)).max(200),
-  bets: z.array(betSchema).max(300),
+  bets: z.array(betSchema).max(MAX_BETS),
   splits: z.array(z.object({ id, name: text(120), a: variant, b: variant })).max(100),
   links: z.array(z.object({ id, label: text(120), url: text(2500), created: day })).max(500),
   copy: z.record(text(40), z.object({ goal: text(300), fields: z.record(text(40), z.array(text(4000)).max(20)) })),
@@ -80,8 +86,13 @@ export function totals(bet: Bet, hourlyValue: number): BetTotals {
   const last = dates.at(-1);
   // Results may be typed in for days before the official start.
   const first = dates[0] && dates[0] < bet.start ? dates[0] : bet.start;
+  // Ad accounts share one sale between several clicks, so results can be fractions. Hide the float dust.
+  t.conversions = Math.round(t.conversions * 100) / 100;
   return { ...t, cost: t.spend + t.hours * hourlyValue, last, days: last ? Math.max(1, daysBetween(first, last) + 1) : 0 };
 }
+
+/** Something came back, but nothing says what it cost, so there is no verdict to give. */
+export const needsPrice = (t: BetTotals) => t.cost <= 0 && (t.hours > 0 || t.conversions > 0);
 
 export function judgeBet(bet: Bet, w: Workspace): Verdict & { totals: BetTotals } {
   const t = totals(bet, w.hourlyValue);

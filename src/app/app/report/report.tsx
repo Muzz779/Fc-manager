@@ -8,7 +8,7 @@ import { addDays } from "@/lib/engine/launch";
 import type { VerdictKind } from "@/lib/engine/verdict";
 import { count, number, shortDate } from "@/lib/format";
 import { nextSteps } from "@/lib/today";
-import { judgeBet, today, totals } from "@/lib/workspace";
+import { judgeBet, needsPrice, today, totals } from "@/lib/workspace";
 
 type Span = "month" | "quarter" | "all";
 
@@ -23,9 +23,9 @@ export function Report() {
     .map((bet) => {
       const t = totals({ ...bet, entries: bet.entries.filter((e) => e.date >= from) }, w.hourlyValue);
       const v = judgeBet(bet, w);
-      return { bet, t, kind: (bet.status === "ended" ? bet.outcome ?? "unclear" : v.kind) as VerdictKind };
+      return { bet, t, unpriced: needsPrice(v.totals), kind: (bet.status === "ended" ? bet.outcome ?? "unclear" : v.kind) as VerdictKind };
     })
-    .filter((r) => r.t.cost > 0 || r.t.conversions > 0)
+    .filter((r) => r.t.cost > 0 || needsPrice(r.t))
     .sort((a, b) => b.t.cost - a.t.cost);
   const sum = rows.reduce((a, r) => ({ cost: a.cost + r.t.cost, spend: a.spend + r.t.spend, hours: a.hours + r.t.hours, won: a.won + r.t.conversions }), { cost: 0, spend: 0, hours: 0, won: 0 });
   const lessons = rows.filter((r) => r.bet.lesson?.trim());
@@ -33,10 +33,10 @@ export function Report() {
   const period = span === "all" ? "everything so far" : `${shortDate(from, true)} to ${shortDate(day, true)}`;
   const each = sum.won > 0 ? m(sum.cost / sum.won) : null;
   const best = rows.filter((r) => r.kind === "scale")[0];
-  const headline = !rows.length ? "" : `${count(sum.won, one, many)} for ${m(sum.cost)}${each ? `, ${each} each` : ""}. The most one may cost is ${m(plan.targetCost)}.${best ? ` “${best.bet.name}” is the one that works.` : " Nothing has proved itself yet."}`;
+  const headline = !rows.length ? "" : `${count(sum.won, one, many)} for ${m(sum.cost)}${each ? `, ${each} each` : ""}.${best ? ` “${best.bet.name}” is the one that works.` : " Nothing has proved itself yet."}`;
   const asText = () => [
     `${w.name}: marketing report, ${period}`, "", headline, "",
-    ...rows.map((r) => `- ${r.bet.name} (${channelById(r.bet.channel).name}): ${count(r.t.conversions, one, many)} for ${m(r.t.cost)}. ${VERDICT[r.kind].word}.`),
+    ...rows.map((r) => `- ${r.bet.name} (${channelById(r.bet.channel).name}): ${count(r.t.conversions, one, many)} for ${m(r.t.cost)}. ${r.unpriced ? "Needs a cost before it can be judged" : VERDICT[r.kind].word}.`),
     ...(lessons.length ? ["", "What we learned", ...lessons.map((r) => `- ${r.bet.lesson}`)] : []),
     "", "Next", ...next.map((s) => `- ${s.title}`),
   ].join("\n");
@@ -60,8 +60,8 @@ export function Report() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.bet.id} className="border-b border-line text-right">
-                      <th scope="row" className="py-3 text-left font-normal"><span className="type-sub block">{r.bet.name}</span><span className="type-small text-soft">{channelById(r.bet.channel).name}{r.bet.status === "ended" ? ", ended" : ""}</span><span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden"><VerdictWord kind={r.kind} /><span className="type-small text-soft">Limit {m(r.bet.targetCost)}</span></span></th>
-                      <td>{m(r.t.cost)}</td><td>{number(r.t.conversions)}</td><td>{r.t.conversions ? m(r.t.cost / r.t.conversions) : "–"}</td><td className="hidden sm:table-cell">{m(r.bet.targetCost)}</td><td className="hidden text-left sm:table-cell"><VerdictWord kind={r.kind} /></td>
+                      <th scope="row" className="py-3 text-left font-normal"><span className="type-sub block">{r.bet.name}</span><span className="type-small text-soft">{channelById(r.bet.channel).name}{r.bet.status === "ended" ? ", ended" : ""}</span><span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden"><VerdictWord kind={r.kind} unpriced={r.unpriced} /><span className="type-small text-soft">Limit {m(r.bet.targetCost)}</span></span></th>
+                      <td>{m(r.t.cost)}</td><td>{number(r.t.conversions)}</td><td>{r.t.conversions ? m(r.t.cost / r.t.conversions) : "–"}</td><td className="hidden sm:table-cell">{m(r.bet.targetCost)}</td><td className="hidden text-left sm:table-cell"><VerdictWord kind={r.kind} unpriced={r.unpriced} /></td>
                     </tr>
                   ))}
                 </tbody>

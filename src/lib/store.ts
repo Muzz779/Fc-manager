@@ -73,7 +73,11 @@ export const useStore = create<State>()(
         set((s) => {
           const w = s.activeId ? s.workspaces[s.activeId] : undefined;
           if (!w) return s;
-          return { workspaces: { ...s.workspaces, [w.id]: { ...w, ...fn(w), id: w.id, updatedAt: Math.max(Date.now(), w.updatedAt + 1) } } };
+          const next = { ...w, ...fn(w), id: w.id, updatedAt: Math.max(Date.now(), w.updatedAt + 1) };
+          // Anything that could not be read back would take the whole business with it at the next visit.
+          const ok = workspaceSchema.safeParse(next);
+          if (!ok.success) { console.error("A change was refused:", ok.error.issues[0]?.path.join(".")); return s; }
+          return { workspaces: { ...s.workspaces, [w.id]: next } };
         }),
       remove: (id) =>
         set((s) => {

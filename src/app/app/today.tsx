@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { BetRow } from "@/components/app/bet-row";
 import { useBusiness, usePlan } from "@/components/app/use";
 import { ButtonLink, Empty } from "@/components/ui";
+import { number } from "@/lib/format";
 import { monthSpend, nextSteps } from "@/lib/today";
 import { today, totals } from "@/lib/workspace";
 
@@ -82,13 +83,13 @@ export function Today() {
           </div>
           <div>
             <dt className="text-soft">{model.event.many.charAt(0).toUpperCase() + model.event.many.slice(1)} from all bets</dt>
-            <dd className="type-figure mt-1">{won.toLocaleString("en-US")}</dd>
+            <dd className="type-figure mt-1">{number(won)}</dd>
             <dd className="mt-1 text-soft">{won > 0 ? `${m(cost / won)} each${w.hourlyValue > 0 ? ", counting your time" : ""}` : "None logged yet"}</dd>
           </div>
           <div>
             <dt className="text-soft">Most one {model.event.one} may cost</dt>
             <dd className="type-figure mt-1">{m(plan.targetCost)}</dd>
-            <dd className="mt-1 text-soft">To get {w.targetReturn.toFixed(2).replace(/\.?0+$/, "")} back for every 1 spent</dd>
+            <dd className="mt-1 text-soft">From {plan.paid[0].channel.name}, to get {w.targetReturn.toFixed(2).replace(/\.?0+$/, "")} back for every 1 spent</dd>
           </div>
         </dl>
       </section>

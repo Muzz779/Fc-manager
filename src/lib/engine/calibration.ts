@@ -9,3 +9,9 @@ export const CALIBRATION = [
   { truth: 1.4, scale: 5, stop: 60, spent: 6.6 },
   { truth: 2, scale: 1, stop: 85, spent: 5.3 },
 ];
+
+/** The best row again with a cap of three target costs. Same test file. */
+export const SMALL_CAP = { truth: 0.5, scale: 61 };
+
+/** Percent of comparisons between two identical versions that name a winner. Same test file as the maths. */
+export const SPLIT_FALSE_WINNER = 6;

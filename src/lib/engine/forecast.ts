@@ -1,14 +1,18 @@
 import { channelById, channelsFor, type ChannelDef, type ChannelId } from "./channels";
 import { MODELS, businessPrior, type ModelId, type Prior, type StageDef, type StageKey } from "./models";
 import {
-  createRng, fromRange, hashSeed, quantile, sampleGamma, sampleNormal, samplePoisson, type Range,
+  createRng, fromRange, hashSeed, normalCdf, quantile, sampleGamma, sampleNormal, samplePoisson, type Range,
 } from "./stats";
+
+export type Mood = "searching" | "browsing";
 
 /** What the owner told us about one stage. */
 export interface OwnNumber {
   value: number;
   /** true: measured. false: a guess, so it gets a wider range. */
   sure: boolean;
+  /** Set when it was measured on people from ads, and which kind. It needs no discount for that kind. */
+  ads?: Mood;
 }
 
 export interface Business {
@@ -41,7 +45,7 @@ const capRate = (v: number) => Math.min(0.98, v);
  * often. There is no trustworthy public figure for how much less. These multipliers on
  * [low, middle, high] are our judgement, stated on /how-it-decides, and real results replace them.
  */
-export const COLDNESS: Record<"searching" | "browsing", { convert: number[]; close: number[] }> = {
+export const COLDNESS: Record<Mood, { convert: number[]; close: number[] }> = {
   searching: { convert: [0.6, 0.95, 1.3], close: [0.7, 0.95, 1.15] },
   browsing: { convert: [0.4, 0.7, 1.1], close: [0.4, 0.7, 1.1] },
 };
@@ -90,8 +94,11 @@ export function resolveStages(b: Business, channel?: ChannelDef): Stages {
     const measuredOnAds = !own && !!fromChannel[def.key];
     if (channel?.mood && !measuredOnAds && (def.key === "convert" || def.key === "close")) {
       const s = out[def.key]!;
-      const [low, mid, high] = COLDNESS[channel.mood][def.key];
-      out[def.key] = { ...s, low: s.low * low, mid: s.mid * mid, high: capRate(s.high * high), good: s.good * mid };
+      if (own?.ads === channel.mood) continue;
+      // Measured on the other kind of ad: undo that kind's usual discount before applying this one.
+      const undo = own?.ads ? COLDNESS[own.ads][def.key][1] : 1;
+      const [low, mid, high] = COLDNESS[channel.mood][def.key].map((x) => x / undo);
+      out[def.key] = { ...s, low: s.low * low, mid: capRate(s.mid * mid), high: capRate(s.high * high), good: capRate(s.good * mid) };
     }
   }
   return out;
@@ -100,25 +107,26 @@ export function resolveStages(b: Business, channel?: ChannelDef): Stages {
 export type Values = Partial<Record<StageKey, number>>;
 const v = (values: Values, key: StageKey) => values[key] ?? 1;
 
-/** Days an average install is active over 180 days, from a power curve through D1, D7 and D30. */
+/**
+ * How fast retention keeps falling after day 30: twice the days, half the players. Between day 7
+ * and day 30 the published median falls a little faster (-1.14) and the top quarter a little
+ * slower (-0.92). Fixed, because a slope taken from the owner's own figures would make a better
+ * day 7 look like a worse business.
+ */
+export const TAIL_SLOPE = -1;
+
+/** Days an average install is active over 180 days, through D1, D7 and D30 exactly. */
 export function activeDays(d1: number, d7: number, d30: number, horizon = 180): number {
-  const xs = [0, Math.log(7), Math.log(30)];
   // Retention cannot rise with time, whatever the inputs say.
-  const c7 = Math.min(d1, d7);
-  const c30 = Math.min(c7, d30);
-  const ys = [d1, c7, c30].map((r) => Math.log(Math.max(1e-6, r)));
-  const mx = (xs[0] + xs[1] + xs[2]) / 3;
-  const my = (ys[0] + ys[1] + ys[2]) / 3;
-  let num = 0;
-  let den = 0;
-  for (let i = 0; i < 3; i++) {
-    num += (xs[i] - mx) * (ys[i] - my);
-    den += (xs[i] - mx) ** 2;
-  }
-  const slope = num / den;
-  const a = Math.exp(my - slope * mx);
+  const c1 = Math.max(1e-9, d1);
+  const c7 = Math.max(1e-9, Math.min(c1, d7));
+  const c30 = Math.max(1e-9, Math.min(c7, d30));
+  const early = Math.log(c7 / c1) / Math.log(7);
+  const late = Math.log(c30 / c7) / Math.log(30 / 7);
   let days = 1; // the day of install
-  for (let d = 1; d <= horizon; d++) days += Math.min(1, a * Math.pow(d, slope));
+  for (let d = 1; d <= horizon; d++) {
+    days += d <= 7 ? c1 * Math.pow(d, early) : d <= 30 ? c7 * Math.pow(d / 7, late) : c30 * Math.pow(d / 30, TAIL_SLOPE);
+  }
   return days;
 }
 
@@ -177,28 +185,100 @@ export interface Forecast {
 }
 
 export const GRAINS = 50;
+/** How many of the 50 make money. Every screen quotes this figure, so they always agree. */
+export const goodGrains = (f: Pick<Forecast, "grains">) => f.grains.filter((g) => g > 0).length;
 const RUNS = 4000;
 
 const spreadOf = (sorted: Float64Array): Range => ({
   low: quantile(sorted, 0.1), mid: quantile(sorted, 0.5), high: quantile(sorted, 0.9),
 });
 
+/** Knots at these many standard deviations from the middle describe the starting belief. */
+const KNOTS = Array.from({ length: 23 }, (_, i) => (i - 11) / 5);
+
 /**
- * Gamma belief about "conversions per unit of money" on a channel before any spending.
- * Matches the spread of the starting ranges, then is capped at two conversions' worth of
- * evidence so a handful of real results outweighs any benchmark.
+ * What we believe one counted action costs on a channel, as a curve: standard deviations from the
+ * middle (z) against log cost. In z the starting belief is a plain bell curve, so results can be
+ * folded in exactly, and no results means no change.
  */
-export function rateBelief(stages: Stages, model: ModelId): { shape: number; rate: number } {
-  const mid = economics(model, midValues(stages)).costPerEvent;
-  const keys: StageKey[] = model === "mobile" ? ["cpi"] : ["cpc", "convert"];
-  let variance = 0;
-  for (const key of keys) {
-    const s = stages[key]!;
-    variance += Math.pow(Math.log(s.high / s.low) / (2 * 1.2815515655), 2);
+interface CostCurve { toLog: (z: number) => number; toZ: (log: number) => number }
+
+function startingCost(model: ModelId, stages: Stages, seed: string): CostCurve {
+  const defs = MODELS[model].stages;
+  const rng = createRng(hashSeed(seed));
+  const logs = new Float64Array(RUNS);
+  for (let i = 0; i < RUNS; i++) {
+    const values: Values = {};
+    for (const def of defs) if (def.scope === "traffic" || def.key === "convert") values[def.key] = fromRange(stages[def.key]!, sampleNormal(rng), def.kind === "rate");
+    logs[i] = Math.log(economics(model, values).costPerEvent);
   }
-  const shape = Math.min(2, 1 / (Math.exp(variance) - 1));
-  return { shape, rate: shape * mid };
+  logs.sort();
+  const at = KNOTS.map((z) => quantile(logs, normalCdf(z)));
+  for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i], at[i - 1] + 1e-6);
+  // Beyond the last knots, carry on along the average slope of the outer half.
+  const n = at.length - 1;
+  const left = (at[5] - at[0]) / (KNOTS[5] - KNOTS[0]);
+  const right = (at[n] - at[n - 5]) / (KNOTS[n] - KNOTS[n - 5]);
+  const along = (x: number, xs: number[], ys: number[], before: number, after: number) => {
+    if (x <= xs[0]) return ys[0] + (x - xs[0]) * before;
+    if (x >= xs[n]) return ys[n] + (x - xs[n]) * after;
+    let i = 1;
+    while (xs[i] < x) i++;
+    return ys[i - 1] + ((x - xs[i - 1]) / (xs[i] - xs[i - 1])) * (ys[i] - ys[i - 1]);
+  };
+  return {
+    toLog: (z) => along(z, KNOTS, at, left, right),
+    toZ: (log) => along(log, at, KNOTS, 1 / left, 1 / right),
+  };
 }
+
+/**
+ * Folds logged results into the starting belief. Returns a function from "how lucky a draw was" to
+ * the cost it now stands for. Counts of actions follow a Poisson law at a rate of 1 per cost.
+ */
+function learnCost(curve: CostCurve, { conversions, cost }: Learned): (z: number) => number {
+  const score = (z: number) => {
+    const log = curve.toLog(z);
+    return -z * z / 2 - conversions * log - cost * Math.exp(-log);
+  };
+  // The score has one peak. Close in on it until the grid is fine enough to describe it.
+  const N = 800;
+  let lo = -40;
+  let hi = 40;
+  let zs: number[] = [];
+  let scores: number[] = [];
+  for (let round = 0; round < 6; round++) {
+    const step = (hi - lo) / N;
+    zs = Array.from({ length: N + 1 }, (_, i) => lo + i * step);
+    scores = zs.map(score);
+    const top = Math.max(...scores);
+    const inside = zs.filter((_, i) => scores[i] > top - 25);
+    const from = inside[0] - step;
+    const to = inside[inside.length - 1] + step;
+    if ((to - from) > (hi - lo) * 0.5) break;
+    lo = from;
+    hi = to;
+  }
+  const top = Math.max(...scores);
+  const mass = scores.map((s) => Math.exp(s - top));
+  const cdf = new Float64Array(zs.length);
+  for (let i = 1; i < zs.length; i++) cdf[i] = cdf[i - 1] + (mass[i] + mass[i - 1]) / 2;
+  const total = cdf[cdf.length - 1];
+  return (z) => {
+    const want = normalCdf(z) * total;
+    let a = 0;
+    let b = cdf.length - 1;
+    while (b - a > 1) {
+      const m = (a + b) >> 1;
+      if (cdf[m] < want) a = m;
+      else b = m;
+    }
+    const share = cdf[b] > cdf[a] ? (want - cdf[a]) / (cdf[b] - cdf[a]) : 0;
+    return Math.exp(curve.toLog(zs[a] + Math.min(1, Math.max(0, share)) * (zs[b] - zs[a])));
+  };
+}
+
+const seedFor = (b: Business, channelId: string) => `${b.model}|${b.variant}|${channelId}`;
 
 export function forecast(b: Business, channelId: ChannelId, budget: number, learned?: Learned): Forecast | null {
   const channel = channelById(channelId);
@@ -206,11 +286,12 @@ export function forecast(b: Business, channelId: ChannelId, budget: number, lear
   if (channel.kind !== "paid" && !(hasEvidence && learned.conversions > 0)) return null;
   const stages = resolveStages(b, channel);
   const defs = MODELS[b.model].stages;
-  const rng = createRng(hashSeed(`${b.model}|${b.variant}|${channelId}`));
-  const belief =
-    channel.kind === "paid"
-      ? rateBelief(stages, b.model)
-      : { shape: 0.5, rate: 0.5 * (learned!.cost / learned!.conversions) };
+  // Two streams: what is true, and luck. Sharing one would reshuffle the truth whenever luck changed.
+  const truth = createRng(hashSeed(seedFor(b, channelId)));
+  const luck = createRng(hashSeed(`${seedFor(b, channelId)}|luck`));
+  // Paid channels start from published figures. Free ones have none, so only their own results count.
+  const start = hasEvidence && channel.kind === "paid" ? startingCost(b.model, stages, seedFor(b, channelId)) : null;
+  const update = start && learnCost(start, learned!);
 
   const cols = {
     profit: new Float64Array(RUNS), customers: new Float64Array(RUNS), events: new Float64Array(RUNS),
@@ -220,22 +301,22 @@ export function forecast(b: Business, channelId: ChannelId, budget: number, lear
   let targets = 0;
   for (let i = 0; i < RUNS; i++) {
     const values: Values = {};
-    for (const def of defs) values[def.key] = fromRange(stages[def.key]!, sampleNormal(rng), def.kind === "rate");
+    for (const def of defs) values[def.key] = fromRange(stages[def.key]!, sampleNormal(truth), def.kind === "rate");
     const e = economics(b.model, values);
-    const cpe = hasEvidence
-      ? 1 / sampleGamma(rng, belief.shape + learned!.conversions, belief.rate + learned!.cost)
-      : e.costPerEvent;
-    const events = samplePoisson(rng, budget / cpe);
+    const cpe = update
+      ? update(start!.toZ(Math.log(e.costPerEvent)))
+      : hasEvidence ? 1 / sampleGamma(truth, 0.5 + learned!.conversions, learned!.cost) : e.costPerEvent;
+    const events = samplePoisson(luck, budget / cpe);
     // Counting customers one by one keeps small tests honest about luck.
     let customers = events;
     if (e.customersPerEvent < 1) {
       if (events > 80) {
         const mean = events * e.customersPerEvent;
         const sd = Math.sqrt(mean * (1 - e.customersPerEvent));
-        customers = Math.min(events, Math.max(0, Math.round(mean + sd * sampleNormal(rng))));
+        customers = Math.min(events, Math.max(0, Math.round(mean + sd * sampleNormal(luck))));
       } else {
         customers = 0;
-        for (let k = 0; k < events; k++) if (rng() < e.customersPerEvent) customers++;
+        for (let k = 0; k < events; k++) if (luck() < e.customersPerEvent) customers++;
       }
     }
     const money = customers * e.valuePerCustomer;
@@ -306,17 +387,30 @@ export interface Unknown {
   /** Share of the forecast's total uncertainty that comes from this stage, 0–1. */
   share: number;
   own: boolean;
+  /** True when this stands for the whole cost of one action, narrowed by the owner's own bets. */
+  learned: boolean;
 }
 
-/** Which unknown is doing most to widen the forecast? That is the number to go and find. */
-export function unknowns(b: Business, channel?: ChannelDef): Unknown[] {
+/**
+ * Which unknown is doing most to widen the forecast? That is the number to go and find. Once a
+ * channel has results, its click price and conversion rate stop mattering on their own: what is
+ * left is how sure those results make us of the cost.
+ */
+export function unknowns(b: Business, channel?: ChannelDef, learned?: Learned): Unknown[] {
   const stages = resolveStages(b, channel);
   const mid = midValues(stages);
-  const swing = MODELS[b.model].stages.map((def) => {
-    const s = stages[def.key]!;
-    const at = (x: number) => Math.log(economics(b.model, { ...mid, [def.key]: x }).returnPerUnit);
-    return { key: def.key, def, own: s.own, share: Math.pow(at(s.high) - at(s.low), 2) };
-  });
+  const known = !!channel && channel.kind === "paid" && !!learned && learned.cost > 0;
+  const swing = MODELS[b.model].stages
+    .filter((def) => !(known && def.key === "convert"))
+    .map((def) => {
+      const s = stages[def.key]!;
+      if (known && def.scope === "traffic") {
+        const cost = learnCost(startingCost(b.model, stages, seedFor(b, channel.id)), learned);
+        return { key: def.key, def, own: s.own, learned: true, share: Math.pow(Math.log(cost(1.2815515655) / cost(-1.2815515655)), 2) };
+      }
+      const at = (x: number) => Math.log(economics(b.model, { ...mid, [def.key]: x }).returnPerUnit);
+      return { key: def.key, def, own: s.own, learned: false, share: Math.pow(at(s.high) - at(s.low), 2) };
+    });
   const total = swing.reduce((t, s) => t + s.share, 0) || 1;
   return swing.map((s) => ({ ...s, share: s.share / total })).sort((x, y) => y.share - x.share);
 }

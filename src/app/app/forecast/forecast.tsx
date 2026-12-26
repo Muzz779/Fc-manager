@@ -9,11 +9,9 @@ import { ButtonLink, Field, Note, NumberInput, PageHead } from "@/components/ui"
 import { cx } from "@/lib/cx";
 import { SOURCES } from "@/lib/data/sources";
 import { channelWhy, type ChannelId } from "@/lib/engine/channels";
-import { forecast, levers, resolveStages, unknowns } from "@/lib/engine/forecast";
-import { count, number, percent, tidy } from "@/lib/format";
+import { forecast, goodGrains, levers, resolveStages, unknowns } from "@/lib/engine/forecast";
+import { count, number, percent } from "@/lib/format";
 import { learnedByChannel, toBusiness } from "@/lib/workspace";
-
-const wins = (grains: number[]) => grains.filter((g) => g > 0).length;
 
 export function ForecastScreen() {
   const { w, model, m } = useBusiness();
@@ -22,13 +20,17 @@ export function ForecastScreen() {
   const learned = useMemo(() => learnedByChannel(w), [w]);
   const [picked, setPicked] = useState<ChannelId | null>(null);
   const [typed, setBudget] = useState<number | null>(null);
-  const budget = typed && typed > 0 ? typed : tidy(plan.testBudget);
   const option = plan.paid.find((p) => p.channel.id === picked) ?? plan.paid[0];
+  const own = typed && typed > 0 ? typed : null;
+  const budget = own ?? option.testBudget;
   const channel = option.channel;
-  const key = JSON.stringify([b, channel.id, budget, learned[channel.id]]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const f = useMemo(() => forecast(b, channel.id, budget, learned[channel.id])!, [key]);
-  const good = wins(f.grains);
+  const key = JSON.stringify([b, own, learned]);
+  // One budget for every row, or the odds in the list would not match the picture beside it.
+  const list = useMemo(() => plan.paid.map((p) => ({ ...p, forecast: own ? forecast(b, p.channel.id, own, learned[p.channel.id])! : p.forecast })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, plan]);
+  const f = list.find((p) => p.channel.id === channel.id)!.forecast;
+  const good = goodGrains(f);
   const stages = resolveStages(b, channel);
   const best = plan.paid[0];
 
@@ -48,21 +50,21 @@ export function ForecastScreen() {
           <fieldset>
             <legend className="sr-only">Choose a channel to forecast</legend>
             <div className="-mx-2 space-y-1">
-              {plan.paid.map((p) => {
+              {list.map((p) => {
                 const on = p.channel.id === channel.id;
                 return (
                   <label key={p.channel.id} className={cx("block rounded-ctl px-3 py-2.5 has-focus-visible:outline-3 has-focus-visible:outline-blue", on ? "bg-ink text-panel" : "hover:bg-inset")}>
                     <input type="radio" name="channel" className="sr-only" checked={on} onChange={() => setPicked(p.channel.id)} />
                     <span className="block font-[650]">{p.channel.name}</span>
                     <span className={cx("type-small flex items-center gap-1.5", on ? "" : "text-soft")}>
-                      <GrainMark chaff={wins(p.forecast.grains) < 25} className="!w-4" />{wins(p.forecast.grains)} of 50 make money{p.forecast.learned ? ", using your results" : ""}
+                      <GrainMark chaff={goodGrains(p.forecast) < 25} className="!w-4" />{goodGrains(p.forecast)} of 50 make money{p.forecast.learned ? ", using your results" : ""}
                     </span>
                   </label>
                 );
               })}
             </div>
           </fieldset>
-          <Field label="Budget for the test" className="mt-5" help={`${m(tidy(plan.testBudget))} is enough to learn something.`}>
+          <Field label="Budget for the test" className="mt-5" help={`${m(option.testBudget)} is enough to learn something.`}>
             {(p) => <NumberInput {...p} value={budget} unit={{ before: symbolOf(w.currency) }} onValue={setBudget} />}
           </Field>
           {w.monthlyBudget > 0 && budget > w.monthlyBudget && (
@@ -112,7 +114,7 @@ export function ForecastScreen() {
                   })}
                 </tbody>
               </table>
-              {channel.mood && <p className="mt-2 max-w-prose text-soft">People from {channel.name} {channel.mood === "searching" ? "are looking for you, so your usual rates are lowered only slightly" : "were not looking for you, so your usual rates are lowered by about a third"}. That discount is our judgement. <Link className="link" href="/how-it-decides">How it decides</Link></p>}
+              {channel.mood && model.id !== "mobile" && <p className="mt-2 max-w-prose text-soft">People from {channel.name} {channel.mood === "searching" ? "are looking for you, so your usual rates are lowered only slightly" : "were not looking for you, so your usual rates are lowered by about a third"}. That discount is our judgement. <Link className="link" href="/how-it-decides">How it decides</Link></p>}
               {f.learned && <p className="mt-2 text-soft">The cost of one {model.event.one} already leans on your own bets on this channel.</p>}
             </div>
           </details>
@@ -162,9 +164,9 @@ function Leaks() {
 }
 
 function Gaps() {
-  const { w } = useBusiness();
+  const { w, model } = useBusiness();
   const plan = usePlan();
-  const list = unknowns(toBusiness(w), plan.paid[0]?.channel).slice(0, 3).filter((u) => u.share > 0.08);
+  const list = unknowns(toBusiness(w), plan.paid[0]?.channel, learnedByChannel(w)[plan.paid[0]?.channel.id]).slice(0, 3).filter((u) => u.share > 0.08);
   return (
     <section aria-labelledby="gaps" className="mt-14">
       <h2 id="gaps" className="type-title">What would make this sharper</h2>
@@ -173,9 +175,10 @@ function Gaps() {
         {list.map((u) => (
           <li key={u.key} className="border-t-2 border-ink pt-3">
             <p className="type-figure">{percent(u.share, 0)}</p>
-            <p className="font-[620]">of the doubt is “{u.def.label.toLowerCase()}”</p>
+            <p className="font-[620]">of the doubt is {u.learned ? `what one ${model.event.one} costs you` : `“${u.def.label.toLowerCase()}”`}</p>
             <p className="mt-1.5 text-soft">
-              {u.def.scope === "traffic" ? "Only a real test can tell you this one. That is what the first bet is for."
+              {u.learned ? "Your own bets have started to answer this. Each result you log narrows it further."
+                : u.def.scope === "traffic" ? "Only a real test can tell you this one. That is what the first bet is for."
                 : w.numbers[u.key]?.sure ? "You have measured it. What is left is ordinary month-to-month swing."
                 : <>{u.def.help} <Link className="link" href="/app/numbers">{u.own ? "Swap the guess for the real figure" : "Add it"}</Link></>}
             </p>
@@ -193,7 +196,7 @@ function Effort() {
   return (
     <section aria-labelledby="effort" className="mt-14">
       <h2 id="effort" className="type-title">Things that cost hours, not money</h2>
-      <p className="measure mt-2 text-soft">No forecast here, on purpose. Results depend on you, and we found no public figures worth trusting. Try one, log it as a bet, and it gets a forecast of its own from your results.</p>
+      <p className="measure mt-2 text-soft">No forecast here, on purpose. Results depend on you, and we found no public figures worth trusting. Try one and log it as a bet. Your own cost per {model.event.one} then shows here, next to the rest.</p>
       <div className="mt-5 divide-y divide-line border-y border-line">
         {plan.effort.map((c) => {
           const l = learned[c.id];

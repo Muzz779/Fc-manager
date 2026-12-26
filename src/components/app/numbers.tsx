@@ -47,7 +47,7 @@ export function NumbersEditor({ w, onChange }: { w: Workspace; onChange: (number
                   <legend className="sr-only">How sure are you about: {s.ask}</legend>
                   {([[true, "I measured it"], [false, "It's a guess"]] as const).map(([sure, label]) => (
                     <label key={label} className="type-small flex min-h-7 items-center gap-2">
-                      <input type="radio" name={`${id}-sure`} checked={own.sure === sure} onChange={() => set(s.key, { value: own.value, sure })} className="size-4 accent-[var(--blue)]" />
+                      <input type="radio" name={`${id}-sure`} checked={own.sure === sure} onChange={() => set(s.key, { ...own, sure })} className="size-4 accent-[var(--blue)]" />
                       {label}
                     </label>
                   ))}

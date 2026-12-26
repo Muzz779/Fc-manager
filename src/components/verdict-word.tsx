@@ -9,8 +9,8 @@ export const VERDICT: Record<VerdictKind, { word: string; look: string; icon: st
   waiting: { word: "No results yet", look: "bg-inset text-soft", icon: "M8 4v4l3 2" },
 };
 
-export function VerdictWord({ kind, className }: { kind: VerdictKind; className?: string }) {
-  const v = VERDICT[kind];
+export function VerdictWord({ kind, unpriced, className }: { kind: VerdictKind; /** Results without a cost. */ unpriced?: boolean; className?: string }) {
+  const v = kind === "waiting" && unpriced ? { ...VERDICT.waiting, word: "Needs a cost" } : VERDICT[kind];
   return (
     <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 py-1 text-[0.95rem] font-[700]", v.look, className)}>
       <svg viewBox="0 0 16 16" aria-hidden className="size-3.5 fill-none stroke-current stroke-[2.2]" strokeLinecap="round" strokeLinejoin="round"><path d={v.icon} /></svg>

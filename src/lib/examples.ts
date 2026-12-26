@@ -49,9 +49,9 @@ export function examples(day = today()): Workspace[] {
     numbers: { price: { value: 14.99, sure: true }, convert: { value: 0.09, sure: true } },
     launchDate: addDays(day, 26 * 7), doneTasks: ["st-page", "st-list"],
     bets: [
-      { id: "ex-creators", name: "Demo keys to 40 small fishing-game channels", channel: "creators", why: "They already have the exact audience.", cap: 300, targetCost: 1.1, start: ago(24), status: "running",
+      { id: "ex-creators", name: "Demo keys to 40 small fishing-game channels", channel: "creators", why: "They already have the exact audience.", cap: 300, targetCost: 0.75, start: ago(24), status: "running",
         entries: entries(ago(24), [[2, 0, 4, 0, 11], [8, 0, 3, 0, 64], [15, 0, 2, 0, 131], [22, 0, 2, 0, 87]]) },
-      { id: "ex-reddit", name: "Reddit ads in cosy gaming subs", channel: "reddit", why: "Wanted to see if cheap clicks turn into wishlists.", cap: 120, targetCost: 1.1, start: ago(39), status: "ended", outcome: "stop", endedOn: ago(31),
+      { id: "ex-reddit", name: "Reddit ads in cosy gaming subs", channel: "reddit", why: "Wanted to see if cheap clicks turn into wishlists.", cap: 120, targetCost: 0.52, start: ago(39), status: "ended", outcome: "stop", endedOn: ago(31),
         lesson: "71 clicks, 3 wishlists. The trailer opens on a logo. Fix that before paying for clicks again.",
         entries: entries(ago(39), [[1, 22, 0, 30, 1], [4, 25, 0, 41, 2]]) },
     ],

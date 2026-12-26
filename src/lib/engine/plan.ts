@@ -1,5 +1,6 @@
 import { channelsFor, type ChannelDef } from "./channels";
 import { economics, forecast, levers, midValues, resolveStages, type Business, type Forecast, type Learned } from "./forecast";
+import { tidy } from "../format";
 import type { ModelId } from "./models";
 
 /** Actions a first test should be able to buy at the target cost. Cheap actions need more of them. */
@@ -24,6 +25,10 @@ export const testBudget = (b: Business, channel?: ChannelDef): number =>
 
 export interface PaidOption {
   channel: ChannelDef;
+  /** Most one action from this channel may cost. */
+  targetCost: number;
+  /** A fair first test on this channel. The forecast below is for this much. */
+  testBudget: number;
   forecast: Forecast;
 }
 
@@ -36,6 +41,7 @@ export type Stance =
   | "fix-first";
 
 export interface Plan {
+  /** Both are for the best paid channel, the one every screen recommends. */
   targetCost: number;
   testBudget: number;
   paid: PaidOption[];
@@ -53,14 +59,16 @@ export function buildPlan(
   weeklyHours: number,
   learned: Partial<Record<string, Learned>> = {},
 ): Plan {
-  const target = targetCost(b);
-  const budget = testBudget(b);
   const all = channelsFor(b.model, b.variant);
   const paid = all
     .filter((c) => c.kind === "paid")
-    .map((channel) => ({ channel, forecast: forecast(b, channel.id, budget, learned[channel.id])! }))
+    .map((channel) => {
+      const budget = tidy(testBudget(b, channel));
+      return { channel, targetCost: targetCost(b, channel), testBudget: budget, forecast: forecast(b, channel.id, budget, learned[channel.id])! };
+    })
     .sort((x, y) => y.forecast.probTarget - x.forecast.probTarget || y.forecast.returnPerUnit.mid - x.forecast.returnPerUnit.mid);
   const best = paid[0]?.forecast;
+  const budget = paid[0]?.testBudget ?? tidy(testBudget(b));
   const stance: Stance =
     !best || best.probProfit < 0.25 ? "fix-first" : best.probTarget >= 0.5 ? "test" : "careful";
   // Four weeks of the hours you have is the most a first test may ask for.
@@ -68,7 +76,7 @@ export function buildPlan(
     .filter((c) => c.kind === "effort")
     .sort((x, y) => Number(x.hours > weeklyHours * 4) - Number(y.hours > weeklyHours * 4) || x.hours - y.hours);
   return {
-    targetCost: target, testBudget: budget, paid, effort, stance,
+    targetCost: paid[0]?.targetCost ?? targetCost(b), testBudget: budget, paid, effort, stance,
     affordable: Math.floor(monthlyBudget / budget),
     monthsToAfford: monthlyBudget > 0 ? budget / monthlyBudget : Infinity,
   };

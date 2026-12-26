@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { examples } from "@/lib/examples";
-import { blankWorkspace, judgeBet, workspaceSchema } from "@/lib/workspace";
+import { askFacts } from "@/lib/ask";
+import { channelById } from "@/lib/engine/channels";
+import { COLDNESS, goodGrains, resolveStages } from "@/lib/engine/forecast";
+import { blankWorkspace, defaultTargetCost, judgeBet, needsPrice, toBusiness, workspaceSchema } from "@/lib/workspace";
 import { monthSpend, nextSteps, planFor, seenRate } from "@/lib/today";
 
 const DAY = "2026-12-26";
@@ -41,6 +44,35 @@ describe("next steps", () => {
     expect(nextSteps(w, planFor(w), DAY).map((s) => s.id)).not.toContain("leak-convert");
     expect(seenRate({ ...w, numbers: { ...w.numbers, convert: { value: 0.06, sure: true } } })).toBeNull();
     expect(seenRate({ ...plumber, bets: [] })).toBeNull();
+  });
+  it("compares seen rates with the figure used for that kind of ad, and does not discount them again", () => {
+    const entries = [{ id: "a", date: DAY, cost: 300, hours: 0, clicks: 1000, conversions: 60 }];
+    const w = { ...plumber, numbers: { ...plumber.numbers, convert: { value: 0.03, sure: false } }, bets: [{ ...plumber.bets[1], entries }] };
+    const seen = seenRate(w)!;
+    expect(seen.ads).toBe("browsing");
+    expect(seen.assumed).toBeCloseTo(0.03 * COLDNESS.browsing.convert[1], 6);
+    const used = { ...w, numbers: { ...w.numbers, convert: { value: seen.rate, sure: true, ads: seen.ads } } };
+    expect(workspaceSchema.safeParse(used).success).toBe(true);
+    expect(resolveStages(toBusiness(used), channelById("meta")).convert!.mid).toBeCloseTo(0.06, 6);
+  });
+  it("asks for a cost instead of claiming there are no results", () => {
+    const entries = [{ id: "a", date: DAY, cost: 0, hours: 4, clicks: 0, conversions: 9 }];
+    const w = { ...plumber, hourlyValue: 0, bets: [{ ...plumber.bets[2], status: "running" as const, outcome: undefined, entries }] };
+    expect(needsPrice(judgeBet(w.bets[0], w).totals)).toBe(true);
+    expect(nextSteps(w, planFor(w), DAY)[0].id).toBe("price-ex-leaflet");
+  });
+  it("sets example limits their own numbers can carry", () => {
+    for (const w of [plumber, game]) for (const bet of w.bets) expect(bet.targetCost / defaultTargetCost(w, bet.channel), bet.name).toBeLessThan(1.05);
+  });
+  it("quotes one limit, one budget and one set of odds everywhere", () => {
+    for (const w of [plumber, game]) {
+      const plan = planFor(w);
+      const best = plan.paid[0];
+      expect(plan.targetCost).toBe(best.targetCost);
+      expect(plan.targetCost).toBeCloseTo(defaultTargetCost(w, best.channel.id), 9);
+      expect(best.forecast.budget).toBe(best.testBudget);
+      expect(askFacts(w, plan, DAY)).toContain(`${goodGrains(best.forecast)} of 50 cases make money`);
+    }
   });
   it("always has something to suggest", () => {
     for (const model of ["leads", "store", "saas", "steam", "mobile"] as const) {

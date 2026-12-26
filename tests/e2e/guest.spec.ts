@@ -165,3 +165,13 @@ test("no screen scrolls sideways", async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBeLessThanOrEqual(0);
   }
 });
+
+test("a wildly mistyped number cannot lose the business", async ({ page }) => {
+  await openExample(page, "Tidewater Plumbing");
+  await page.goto("/app/bets/ex-boiler");
+  await page.getByLabel("Money spent").fill("99999999999999999999");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  await expect(page.getByText("Nothing here yet")).toHaveCount(0);
+});
