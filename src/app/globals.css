@@ -87,7 +87,7 @@
   @media (width < 47.5rem), (max-aspect-ratio: 17/20) { .film-title { font-size: min(16.4vw, 10.4vh, (95vh - 14rem) / 4.6) !important; } }
   @media (width < 47.5rem) { .film { height: 520vh; } }
   /* A phone on its side has no room for a pinned stage: it gets the still opening shot. */
-  @media (max-height: 33.99rem) { .film-title { font-size: 4.2rem !important; } }
+  @media (max-height: 33.99rem) { .film-title { font-size: min(4.2rem, 16vw) !important; } }
   @media (prefers-reduced-motion: reduce), (max-height: 33.99rem) { .film { height: auto; } .film-stage { position: relative; top: 0; } .film-only { display: none; } }
 
   /* White paper lying on a field, for showing how something will look elsewhere. */
@@ -127,6 +127,10 @@
   /* Phones have a fixed bar along the bottom of the app. Keep whatever has the focus above it. */
   @media (width < 64rem) { html:has(nav.fixed) { scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); } }
   body { color: var(--ink); font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; }
+  /* One long word somebody typed must not push the page sideways. In a table it would break figures in half. */
+  body { overflow-wrap: anywhere; }
+  table { overflow-wrap: normal; }
+  table .type-sub { overflow-wrap: anywhere; }
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }
   :focus-visible { outline: 3px solid var(--act); outline-offset: 3px; border-radius: 4px; }
@@ -196,16 +200,26 @@ dialog::backdrop { background: rgb(31 3 21 / 0.62); }
 dialog[open], .toast { animation: rise 260ms cubic-bezier(0.2, 0.9, 0.25, 1); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important; }
 }
-@media (forced-colors: active) { .grain, .grain-mark { forced-color-adjust: none; } }
+@media (forced-colors: active) {
+  .grain, .grain-mark { forced-color-adjust: none; }
+  .grain-line { background: CanvasText; }
+  /* The system paints every surface alike here, so whatever is chosen has to be painted by hand. */
+  .peer:checked + span, [aria-pressed="true"], [aria-current="page"], [aria-current="page"] > span, label:has(> input[type="radio"]:checked):not(:has(> .peer)) {
+    forced-color-adjust: none; background: Highlight !important; color: HighlightText !important;
+  }
+}
 @page { size: auto; margin: 16mm; }
 @media print {
   html { font-size: 13px; }
   li { break-inside: avoid; }
+  /* Browsers cut a grid across pages badly. */
+  .full { display: block !important; }
+  .grain-line { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   :root { color-scheme: light; --page: #fff; }
   .no-print { display: none !important; }
-  .held .grain-pour { animation: none; opacity: 1; }
+  .grain-pour, .held .grain-pour { animation: none; opacity: 1; }
   .field-go, .field-stop, .field-wait, .field-dusk { background: none; color-scheme: light; --page: #fff; --panel: #fff; --inset: #fbe6ef; --ink: #320823; --title: #320823; --soft: #6d4760; --line: rgb(50 8 35 / 0.17); --edge: #8b6479; }
   .panel { border: 1px solid var(--line); break-inside: avoid; }
 }

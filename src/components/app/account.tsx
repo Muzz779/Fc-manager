@@ -101,7 +101,7 @@ function SignedIn({ email }: { email: string }) {
       if (bad) return toast("Could not sign out. Check your connection.");
       // The next person at this computer should not see it.
       useStore.getState().leaveAccount();
-      useSync.setState({ state: "idle" });
+      useSync.setState({ state: "idle", problem: undefined, message: undefined });
       setAsking(null);
       await refreshMe();
       toast("Signed out");
@@ -160,7 +160,7 @@ function SignedIn({ email }: { email: string }) {
             const { error: bad } = await authClient().deleteUser({ password });
             if (bad) return setError(authMessage(bad));
             useStore.getState().leaveAccount();
-            useSync.setState({ state: "idle" });
+            useSync.setState({ state: "idle", problem: undefined, message: undefined });
             setAsking(null);
             await refreshMe();
             toast("Account deleted");

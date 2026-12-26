@@ -46,7 +46,7 @@ export function Report() {
       <PageHead title={<>{w.name}: what the marketing did</>} actions={rows.length > 0 && <><Button onClick={() => window.print()}>Print or save as PDF</Button><CopyButton small={false} text={asText} label="Copy as text" /></>}>
         {period.charAt(0).toUpperCase() + period.slice(1)}
       </PageHead>
-      <Choice className="no-print mb-8" hideLegend legend="Period" value={span} onChange={setSpan} options={[{ id: "month", label: "Last 30 days" }, { id: "quarter", label: "Last 3 months" }, { id: "all", label: "Everything" }]} />
+      <Choice className="no-print mb-8" hideLegend legend="Period" value={span} onChange={setSpan} options={[{ id: "month", label: "30 days" }, { id: "quarter", label: "3 months" }, { id: "all", label: "All" }]} />
       {!rows.length ? (
         <Empty title="No results in this period" action={<ButtonLink href="/app/bets">Go to bets</ButtonLink>}>Log results on a bet and the report writes itself.</Empty>
       ) : (

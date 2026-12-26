@@ -28,14 +28,16 @@ function DateField({ label, value, onChange }: { label: string; value?: string; 
   const typed = useRef(0);
   const [error, setError] = useState<string | null>(null);
   // The browser owns the text while someone types. Half a date, or a year on its way to 2027, is never saved.
-  useEffect(() => { const el = box.current; if (el && document.activeElement !== el && el.value !== (value ?? "")) el.value = value ?? ""; }, [value]);
+  useEffect(() => { const el = box.current; if (el && document.activeElement !== el && el.value !== (value ?? "")) { el.value = value ?? ""; setError(null); } }, [value]);
   useEffect(() => () => clearTimeout(wait.current), []);
+  // Leaving the box to press a button that sets the date must not flash an error first, nor move the button away.
+  const complain = (text: string) => { wait.current = setTimeout(() => { const el = box.current; if (el && (el.validity.badInput || (el.value && !inRange(el.value)))) setError(text); }, 250); };
   const settle = (final: boolean) => {
     clearTimeout(wait.current);
     const el = box.current;
     if (!el) return;
-    if (el.validity.badInput) return final ? setError("Finish the date, or clear it") : undefined;
-    if (el.value && !inRange(el.value)) return final ? setError("Pick a year from 2020 to 2099") : undefined;
+    if (el.validity.badInput) return final ? complain("Finish the date, or clear it") : undefined;
+    if (el.value && !inRange(el.value)) return final ? complain("Pick a year from 2020 to 2099") : undefined;
     setError(null);
     if (el.value !== (value ?? "")) onChange(el.value || undefined);
   };
@@ -112,7 +114,7 @@ function PlanScreen({ w }: { w: Workspace }) {
                   <span className={cx("pt-0.5 text-[1.15rem] font-[850] [font-stretch:80%]", overdue && "text-bad")}>{shortDate(r.date)}{overdue && <span className="type-small block font-[650] [font-stretch:100%]">Overdue</span>}</span>
                   {isTask ? (
                     <label className="flex items-start gap-3">
-                      <input type="checkbox" checked={done} className="mt-0.5 size-6 shrink-0 accent-[var(--act)]"
+                      <input type="checkbox" checked={done} className={cx("mt-0.5 size-6 shrink-0 accent-[var(--act)]", isDay && "[color-scheme:light]")}
                         onChange={() => edit((x) => ({ doneTasks: x.doneTasks.includes(id) ? x.doneTasks.filter((t) => t !== id) : [...x.doneTasks, id] }), w.id)} />
                       <span><span className={cx("type-sub block", done && "line-through decoration-2")}>{r.task.title}</span>
                         <span className={isDay ? "" : "text-soft"}>{r.task.why}</span></span>

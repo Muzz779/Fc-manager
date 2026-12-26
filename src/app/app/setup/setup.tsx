@@ -83,7 +83,7 @@ function Wizard() {
             <legend className="type-head mb-4">How do you make money?</legend>
             <div className="divide-y divide-line border-b border-line border-t-2 border-t-ink">
               {MODEL_LIST.map((m) => (
-                <label key={m.id} className="flex items-center gap-5 px-4 py-4 transition-colors hover:bg-inset has-checked:bg-act has-checked:text-on-act [&:has(:checked)_.text-soft]:text-on-act has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-act">
+                <label key={m.id} className="flex items-center gap-5 px-4 py-4 transition-colors hover:bg-inset has-checked:bg-act has-checked:text-on-act [&:has(:checked)_.text-soft]:text-on-act has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-act has-checked:has-focus-visible:-outline-offset-6 has-checked:has-focus-visible:outline-on-act">
                   <input type="radio" name="model" className="size-6 shrink-0 accent-wheat outline-none" checked={w.model === m.id}
                     onChange={() => patch({ model: m.id as ModelId, variant: m.id === "saas" || m.id === "mobile" ? m.variants?.[0]?.id : undefined, numbers: {} })} />
                   <span><span className="type-head block">{m.name}</span><span className="text-soft">{m.examples}</span></span>

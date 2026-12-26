@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Account } from "@/components/app/account";
 import { CurrencyField, RATE_NOTE, StoryFields, type Change } from "@/components/app/details";
-import { Button, Dialog, Field, Input, Note, PageHead, useToast } from "@/components/ui";
+import { Button, Dialog, Field, Input, Note, PageHead, buttonClass, useToast } from "@/components/ui";
 import { download } from "@/lib/download";
 import { slug } from "@/lib/links";
 import { edit, useStore } from "@/lib/store";
@@ -63,7 +63,7 @@ export function Settings() {
           <p className="measure mt-1 text-soft">Clearing your browser data deletes anything that only lives here. Keep a copy, or use one to move to another device.</p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Button look="plain" disabled={!list.length} onClick={() => { download(`thresh-backup-${today()}.json`, JSON.stringify({ app: "thresh", version: 1, workspaces: list }, null, 1), "application/json"); toast("Backup downloaded"); }}>Download a backup</Button>
-            <label className="inline-flex min-h-11 items-center rounded-full border-2 border-ink px-6 min-h-13! font-[700] transition-colors hover:bg-ink hover:text-page has-focus-visible:outline-3 has-focus-visible:outline-act">
+            <label className={buttonClass("plain", false, "has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-act")}>
               Restore from a backup
               <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void read(f); }} />
             </label>
@@ -89,7 +89,7 @@ export function Settings() {
           <section aria-labelledby="s-del" className="ledger">
             <h2 id="s-del" className="type-title mb-3">Delete {w.name}</h2>
             <p className="mb-3 text-soft">Its numbers, bets, copy and links go with it.</p>
-            <Button look="danger" onClick={() => setDeleting(true)}>Delete {w.name}</Button>
+            <Button look="danger" className="justify-self-start" onClick={() => setDeleting(true)}>Delete {w.name}</Button>
           </section>
         )}
       </div>

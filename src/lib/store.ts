@@ -61,7 +61,18 @@ interface State {
 const KEY = "thresh-v1";
 let failed = false;
 const storage: StateStorage = {
-  getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  getItem: (k) => {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(k);
+      if (raw !== null) JSON.parse(raw);
+      return raw;
+    } catch {
+      // Cut short by a crash or a full disk. Keep what is there for rescue, and start again instead of loading forever.
+      try { if (raw) localStorage.setItem(`${k}-damaged`, raw); } catch { /* no room to keep it */ }
+      return null;
+    }
+  },
   setItem: (k, v) => {
     try {
       localStorage.setItem(k, v);
@@ -72,6 +83,9 @@ const storage: StateStorage = {
   },
   removeItem: (k) => { try { localStorage.removeItem(k); } catch { /* nothing saved, nothing to remove */ } },
 };
+
+/** What to say after a change. The first save that fails must not be followed by "added". */
+export const ifSaved = (text: string) => (failed ? "Not saved. This browser is full or in private mode" : text);
 
 /** Which business this tab has open. Two tabs can work on two businesses. */
 const TAB = "thresh-open";

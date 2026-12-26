@@ -6,7 +6,16 @@ import { isChanged, useStore } from "./store";
 import { workspaceSchema, type Workspace } from "./workspace";
 
 export type SyncState = "idle" | "saving" | "saved" | "offline" | "error" | "signed-out";
-export const useSync = create<{ state: SyncState; message?: string; /** Something the owner should hear once. */ notice?: string }>(() => ({ state: "idle" }));
+type Status = {
+  state: SyncState; message?: string;
+  /** Why work is not reaching the account. Stays while it tries again, so that a warning does not blink on and off. */
+  problem?: "offline" | "error" | "signed-out"; /** Something the owner should hear once. */ notice?: string;
+};
+export const useSync = create<Status>(() => ({ state: "idle" }));
+const say = (state: SyncState, message?: string) => useSync.setState((was) => ({
+  state, message: state === "saving" ? was.message : message,
+  problem: state === "saving" ? was.problem : state === "offline" || state === "error" || state === "signed-out" ? state : undefined,
+}));
 
 class SignedOut extends Error {}
 class Refused extends Error { constructor(message: string, readonly final = false) { super(message); } }
@@ -79,12 +88,12 @@ async function run() {
   const s = () => useStore.getState();
   // This tab may be behind: somebody can have signed in or out from another one. Ask before moving anything.
   if (!me || me.down || s().account !== (me.user?.id ?? null)) me = await refreshMe();
-  if (!me || me.down) return void (s().account && useSync.setState({ state: "offline" }));
-  if (!me.user) return useSync.setState({ state: s().account ? "signed-out" : "idle" });
+  if (!me || me.down) return void (s().account && say("offline"));
+  if (!me.user) return say(s().account ? "signed-out" : "idle");
   const user = me.user;
   acting = user.id;
   s().enterAccount(user.id);
-  useSync.setState({ state: "saving" });
+  say("saving");
   // One business the account will not take must not hold up the rest.
   const problems: string[] = [];
   const each = async (name: string, job: () => Promise<unknown>) => {
@@ -106,16 +115,16 @@ async function run() {
       if (no?.at === w.updatedAt) throw new Refused(no.why);
       try { await push(w.id); } catch (e) { if (e instanceof Refused && e.final) declined.set(w.id, { at: w.updatedAt, why: e.message }); throw e; }
     });
-    useSync.setState(problems.length ? { state: "error", message: problems[0] } : { state: "saved", message: undefined });
+    if (problems.length) say("error", problems[0]); else say("saved");
   } catch (e) {
     if (e instanceof SignedOut) {
       const now = await refreshMe();
       if (now?.user && now.user.id !== user.id) again = true;
-      else useSync.setState({ state: s().account ? "signed-out" : "idle" });
+      else say(s().account ? "signed-out" : "idle");
     }
-    else if (e instanceof Refused) useSync.setState({ state: "error", message: e.message });
-    else if (e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError")) useSync.setState({ state: "offline" });
-    else { console.error(e); useSync.setState({ state: "error", message: "Something went wrong while saving. It will try again." }); }
+    else if (e instanceof Refused) say("error", e.message);
+    else if (e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError")) say("offline");
+    else { console.error(e); say("error", "Something went wrong while saving. It will try again."); }
   }
 }
 
@@ -142,7 +151,8 @@ export function startSync() {
   // Not reaching the server yet is a reason to keep asking. So is having been signed out, because another
   // tab may have signed back in. Only a browser with no account at all stops asking.
   const may = () => { const { me } = useMe.getState(); return !me || me.down || !!me.user || !!useStore.getState().account; };
-  void refreshMe().then((me) => { if (me?.user) soon(0); });
+  // A browser that belongs to an account says so even when the server cannot be asked.
+  void refreshMe().then((me) => { if (me?.user || useStore.getState().account) soon(0); });
   useStore.subscribe((now, before) => {
     // Another tab signed in or out.
     if (now.account !== before.account && now.account !== (useMe.getState().me?.user?.id ?? null)) return void refreshMe().then(() => soon(0));

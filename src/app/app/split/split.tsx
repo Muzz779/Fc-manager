@@ -30,6 +30,9 @@ function One({ s }: { s: SplitTest }) {
   const ready = !wrong && s.a.trials > 0 && s.b.trials > 0;
   const r = useMemo(() => (ready ? { ...compareSplit(s.a, s.b), ...judgeSplit(s.a, s.b) } : null), [ready, s.a, s.b]);
   const names = { a: s.a.label.trim() || "Version A", b: s.b.label.trim() || "Version B" };
+  // A clear lead that is not called yet needs a reason, or it looks like a mistake.
+  const lead = r && !r.winner && !r.few && r.more > 0 ? Math.max(r.probBWins, 1 - r.probBWins) : 0;
+  const ahead = r && lead >= 0.9 ? { name: r.probBWins > 0.5 ? names.b : names.a, sure: Math.min(99, Math.floor(lead * 100)) } : null;
   const best = r?.winner ? names[r.winner] : null;
   return (
     <section aria-label={s.name || "Comparison"} className="border-t-2 border-ink pt-7">
@@ -51,6 +54,7 @@ function One({ s }: { s: SplitTest }) {
             <p className="mt-4 text-[1.05rem]">
               {percent(r.rateA)} acted on “{names.a}”, {percent(r.rateB)} on “{names.b}”.{" "}
               {best ? `It is at least ${percent(r.more > 0 ? SPLIT_SURE_EARLY : SPLIT_SURE, r.more > 0 ? 1 : 0)} certain that it is truly better.`
+                : ahead ? `“${ahead.name}” is ahead, and it is ${ahead.sure}% likely to be truly better. This early we ask for ${percent(SPLIT_SURE_EARLY, 1)}, because checking often makes luck look like a win. That takes about ${number(r.more)} more people on each.`
                 : r.more > 0 ? `If one is really a quarter better, you need about ${number(r.more)} more people on each to be sure of it. Until then the lead can still flip.` : "With this many people, any real difference is probably small. Pick the one you prefer and test something bolder."}
             </p>
           </div>
@@ -83,6 +87,7 @@ function Lift({ low, mid, high, name }: { low: number; mid: number; high: number
         <span className="type-small absolute -top-6 -translate-x-1/2 font-[700]" style={{ left: `clamp(1.5rem, ${x(mid)}%, calc(100% - 1.5rem))` }}>{signed(mid)}</span>
       </div>
       <div aria-hidden className="type-small relative flex justify-between text-soft"><span>{signed(-floor)}</span><span className="absolute -translate-x-1/2" style={{ left: `${x(0)}%` }}>Same</span><span>{signed(reach)}</span></div>
+      <p className="type-small mt-2 text-soft">The bar covers 8 in 10 likely results.</p>
     </figure>
   );
 }

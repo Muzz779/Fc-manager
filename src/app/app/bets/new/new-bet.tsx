@@ -4,12 +4,13 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { symbolOf } from "@/components/app/details";
 import { useBusiness } from "@/components/app/use";
 import { Button, ButtonLink, Field, Input, Note, NumberInput, PageHead, Select, Textarea } from "@/components/ui";
+import { cx } from "@/lib/cx";
 import { channelById, channelsFor, channelWhy, type ChannelId } from "@/lib/engine/channels";
 import { addDays } from "@/lib/engine/launch";
 import { likelyCost } from "@/lib/engine/forecast";
 import { testBudget } from "@/lib/engine/plan";
 import { MIN_CONVERSIONS_TO_SCALE, MIN_DAYS_TO_SCALE, STOP_FLOOR } from "@/lib/engine/verdict";
-import { count, tidy } from "@/lib/format";
+import { count, number, tidy } from "@/lib/format";
 import { edit } from "@/lib/store";
 import { MAX_BETS, defaultTargetCost, learnedByChannel, newId, toBusiness, today } from "@/lib/workspace";
 
@@ -119,17 +120,20 @@ function Form({ onMade }: { onMade: () => void }) {
               {(p) => <NumberInput {...p} value={targetCost} unit={{ before: symbol }} onValue={(v) => setTarget(v ?? 0)} />}
             </Field>
             <Field label="Most you will risk in total" help={effort ? "Money plus your hours." : limit > 0 ? `Set the ad account to about ${m(tidy(limit / days))} a day, so it lasts ${days} days and sees a whole week.` : "The bet stops here, whatever happens."} error={tried ? errors.cap : null}>
-              {(p) => <NumberInput {...p} value={limit} unit={{ before: symbol }} onValue={(v) => setCap(v ?? 0)} />}
+              {(p) => <NumberInput {...p} aria-describedby={cx(p["aria-describedby"], "cap-notes")} value={limit} unit={{ before: symbol }} onValue={(v) => setCap(v ?? 0)} />}
             </Field>
             <Field label="Start date" error={tried ? errors.start : null}>
               {(p) => <Input {...p} type="date" max={latest} value={start} onChange={(e) => setStart(e.target.value)} />}
             </Field>
           </div>
+          {/* Always here, so that a screen reader hears the notes as they come and go. */}
+          <div id="cap-notes" role="status" className="grid gap-4 empty:hidden">
           {targetCost > target0 * 1.05 && target0 > 0 && <Note kind="warn">At {m(targetCost)} each you would miss your own target return. Only do this if your numbers page is out of date.</Note>}
           {tooSmall && <Note kind="warn">This cap is too small to give an answer. Below {m(STOP_FLOOR * Math.min(targetCost, likely))} the result is mostly luck.</Note>}
-          {few && <Note kind="warn">This probably buys about {count(buys, model.event.one, model.event.many)}. It takes {MIN_CONVERSIONS_TO_SCALE} to call a win, so a good ad may still end undecided. {m(tidy(enough))} is a fairer test.</Note>}
+          {few && <Note kind="warn">At {m(Math.min(targetCost, likely))} for one {model.event.one}, this buys about {number(buys)}.{likely > targetCost * 1.02 ? ` The likely price is nearer ${m(likely)}, which would buy fewer.` : ""} It takes {MIN_CONVERSIONS_TO_SCALE} to call a win, so a good ad may still end undecided. {m(tidy(enough))} is a fairer test.</Note>}
           {oneSided && <Note>This is enough to show that it works. If it does not, it may end unclear: a firm “stop” takes about {m(STOP_FLOOR * targetCost)}, because you can afford to pay so much for one {model.event.one}.</Note>}
           {!effort && w.monthlyBudget > 0 && limit > w.monthlyBudget && <Note kind="warn">The cap is above your monthly budget of {m(w.monthlyBudget)}.</Note>}
+          </div>
           {tried && errors.full && <Note kind="bad">{errors.full}</Note>}
           <div className="flex flex-wrap gap-3"><Button type="submit">Start the bet</Button><ButtonLink look="plain" href="/app/bets">Cancel</ButtonLink></div>
         </div>

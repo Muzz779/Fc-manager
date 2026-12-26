@@ -45,11 +45,15 @@ export function CsvImport({ open, onClose, onRows, eventMany, currency, fx }: { 
           setText(new TextDecoder(a === 0xff && b === 0xfe ? "utf-16le" : "utf-8").decode(buf));
         }} />
       </label>
+      <div role="status">
       {tooBig && <Note kind="bad" className="mt-4">That file is over 3 MB. Export one campaign at a time.</Note>}
       {result && "error" in result && <Note kind="bad" className="mt-4">{PROBLEM[result.error]}</Note>}
       {ok && (
-        <div className="mt-5 space-y-4">
-          <p><strong>{count(ok.rows.length, "day", "days")}</strong>, {shortDate(ok.rows[0].date, true)} to {shortDate(ok.rows.at(-1)!.date, true)}: {money(sum("cost"), currency)} spent, {number(sum("clicks"))} clicks, {number(Math.round(sum("conversions") * 100) / 100)} {eventMany}.</p>
+          <p className="mt-5"><strong>{count(ok.rows.length, "day", "days")}</strong>, {shortDate(ok.rows[0].date, true)} to {shortDate(ok.rows.at(-1)!.date, true)}: {money(sum("cost"), currency)} spent, {number(sum("clicks"))} clicks, {number(Math.round(sum("conversions") * 100) / 100)} {eventMany}.</p>
+      )}
+      </div>
+      {ok && (
+        <div className="mt-4 space-y-4">
           {ok.ambiguousDates && <Choice legend="These dates could be read two ways" value={dayFirst ? "d" : "m"} onChange={(v) => setDayFirst(v === "d")} options={[{ id: "m", label: "Month first" }, { id: "d", label: "Day first" }]} />}
           {ok.ambiguousNumbers && <Choice legend={`What does “${ok.ambiguousNumbers}” mean in this file?`} value={decimal ?? "auto"} onChange={(v) => setDecimal(v === "auto" ? undefined : v)}
             options={[{ id: "auto", label: number(parseNumber(ok.ambiguousNumbers)) }, { id: ok.ambiguousNumbers.includes(".") ? "." : ",", label: String(parseNumber(ok.ambiguousNumbers, ok.ambiguousNumbers.includes(".") ? "." : ",")) }]} />}

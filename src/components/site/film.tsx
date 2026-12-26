@@ -40,7 +40,7 @@ function blot() {
   return c;
 }
 
-interface Art { hero: ({ g: Pic[]; s: Pic[] } | undefined)[]; scatter?: Pic[]; rest?: Pic[]; tumble: { gold: Pic[][]; chaff: Pic[][] }; blot: HTMLCanvasElement }
+interface Art { /** By the number of the picture, as a tall stage uses fewer of them. */ hero: ({ g: Pic[]; s: Pic[] } | undefined)[]; scatter?: Pic[]; rest?: Pic[]; tumble: { gold: Pic[][]; chaff: Pic[][] }; blot: HTMLCanvasElement }
 
 export function Film({ values, spend, what }: { values: number[]; spend: number; what: string }) {
   const root = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
@@ -51,8 +51,33 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
     const el = Object.fromEntries([...box.querySelectorAll<HTMLElement>("[data-w]")].map((n) => [n.dataset.w!, n]));
     const still = matchMedia("(prefers-reduced-motion: reduce), (max-height: 33.99rem)");
     const art: Art = { hero: [], tumble: { gold: [], chaff: [] }, blot: blot() };
-    let W = 0, H = 0, dpr = 1, scene: Scene | null = null, shown = -1, raf = 0, near = true, born = 0, dead = false;
+    let W = 0, H = 0, dpr = 1, scene: Scene | null = null, shown = -1, raf = 0, near = true, born = 0, dead = false, opened = false;
     const pointer = { x: -1e4, y: -1e4 }, raised = [0, 0, 0, 0, 0, 0];
+
+    const get = (name: string, steps: number) => ladder(`/grain/${name}.webp`, steps);
+    const asked = new Set<number>();
+    /** The close-ups this shape of stage uses. Turning a tablet asks for the ones it did not need before. */
+    const loadHeroes = () => {
+      const small = W * dpr < 1500 ? "-s" : "";
+      return Promise.allSettled((isTall(W, H) ? HEROES_TALL : HEROES).filter(({ g }) => !asked.has(g)).map(async ({ g }) => {
+        asked.add(g);
+        try {
+          const [body, shade] = await Promise.all([get(`hero-${g}${small}`, 4), get(`hero-${g}-shade`, 3)]);
+          art.hero[g] = { g: body, s: shade };
+        } catch (e) { asked.delete(g); throw e; }
+      }));
+    };
+    let rest = false;
+    /** Everything after the opening shot. A still page never needs it, until the window grows or motion is allowed again. */
+    const loadRest = () => {
+      if (rest || still.matches || dead) return;
+      rest = true;
+      const put = (name: string, steps: number, use: (l: Pic[]) => void) => void get(name, steps).then((l) => { use(l); ask(); }, () => {});
+      put("scatter", 2, (l) => { art.scatter = l; });
+      put("rest", 2, (l) => { art.rest = l; });
+      for (const n of [2, 5]) put(`tumble-wheat-${n}`, 1, (l) => art.tumble.gold.push(l));
+      for (const n of [2, 4]) put(`tumble-husk-${n}`, 1, (l) => art.tumble.chaff.push(l));
+    };
 
     const target = () => {
       if (still.matches) return 0;
@@ -75,7 +100,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
       for (const { g, a } of all) {
         const near = g.hero >= 0 && a.stage === 0 && a.air === 0;
         if (near) {
-          const h = art.hero[g.hero], drop = falling(g.hero), lift = raised[g.hero] * 0.07 + drop * drop * 1.1;
+          const h = art.hero[set[g.hero]?.g], drop = falling(g.hero), lift = raised[g.hero] * 0.07 + drop * drop * 1.1;
           if (!h || off(a.x, a.y, a.size * 1.6)) continue;
           const w = a.size * HERO.w, img = rung(h.s, w * dpr * 0.5);
           ctx.globalAlpha = 1 - Math.min(0.85, lift);
@@ -98,7 +123,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
           if (alpha <= 0) return;
           ctx.globalAlpha = alpha;
           if (stage === 0 && g.hero >= 0) {
-            const h = art.hero[g.hero]; if (!h) return;
+            const h = art.hero[set[g.hero]?.g]; if (!h) return;
             const drop = falling(g.hero), up = raised[g.hero] * 0.07 + drop * drop * 1.1, w = a.size * HERO.w * (1 + up * 0.35), k = set[g.hero];
             if (!k || drop === 1) return;
             ctx.globalAlpha = alpha * clamp((1 - drop) * 5);
@@ -131,7 +156,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
       const e = el, z = Math.exp(-Math.log(scene.zoom) * smooth(span(p, 0.03, 0.27)));
       const put = (k: string, o: number, t = "") => { const n = e[k]; if (n) { n.style.opacity = String(o); n.style.transform = t; n.style.visibility = o <= 0.001 ? "hidden" : "visible"; } };
       e.title.style.transformOrigin = `${scene.focus.x}px ${scene.focus.y}px`;
-      put("title", 1 - span(p, 0.33, 0.39), `scale(${z.toFixed(4)})`);
+      put("title", 1 - span(p, 0.07, 0.12), `scale(${z.toFixed(4)})`);
       put("lead", 1 - span(p, 0.015, 0.06), `translateY(${(-span(p, 0, 0.08) * 60).toFixed(1)}px)`);
       const inOut = (a: number, b: number, c: number, d: number) => Math.min(smooth(span(p, a, b)), 1 - smooth(span(p, c, d)));
       const rise = (a: number, b: number) => `translateY(${((1 - smooth(span(p, a, b))) * 44).toFixed(1)}px)`;
@@ -184,6 +209,7 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
       el.title.style.transform = el.lead.style.transform = "none";
       scene = buildScene(values, -spend, W, H, lines());
       shown = -1;
+      if (opened) void loadHeroes().then(ask);
       ask();
     }
     measure();
@@ -191,30 +217,22 @@ export function Film({ values, spend, what }: { values: number[]; spend: number;
     void document.fonts.ready.then(() => { if (!dead) measure(true); });
 
     // Only the opening shot is needed first. The rest arrives behind it.
-    const small = W * dpr < 1500, set = isTall(W, H) ? HEROES_TALL : HEROES;
-    const get = (name: string, steps: number) => ladder(`/grain/${name}.webp`, steps);
-    const opening = Promise.allSettled(set.map(async ({ g }, k) => {
-      const [body, shade] = await Promise.all([get(`hero-${g}${small ? "-s" : ""}`, 4), get(`hero-${g}-shade`, 3)]);
-      art.hero[k] = { g: body, s: shade };
-    }));
+    const opening = loadHeroes();
+    opened = true;
     // One picture that fails to arrive leaves a gap, and never stops the rest.
     void opening.then(() => {
       if (!still.matches && target() < 0.03) born = performance.now();
       ask();
-      if (still.matches) return;
-      const put = (name: string, steps: number, use: (l: Pic[]) => void) => void get(name, steps).then((l) => { use(l); ask(); }, () => {});
-      put("scatter", 2, (l) => { art.scatter = l; });
-      put("rest", 2, (l) => { art.rest = l; });
-      for (const n of [2, 5]) put(`tumble-wheat-${n}`, 1, (l) => art.tumble.gold.push(l));
-      for (const n of [2, 4]) put(`tumble-husk-${n}`, 1, (l) => art.tumble.chaff.push(l));
+      loadRest();
     });
+    const eased = () => { loadRest(); ask(); };
 
     const seen = new IntersectionObserver(([x]) => { near = x.isIntersecting; if (near) ask(); }, { rootMargin: "20%" });
     seen.observe(root.current!);
     const sized = new ResizeObserver(() => measure()); sized.observe(box);
     const move = (e: PointerEvent) => { if (e.pointerType !== "mouse") return; const r = box.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top; if (shown < 0.05) ask(); };
-    addEventListener("scroll", ask, { passive: true }); box.addEventListener("pointermove", move); still.addEventListener("change", ask);
-    return () => { dead = true; cancelAnimationFrame(raf); seen.disconnect(); sized.disconnect(); removeEventListener("scroll", ask); box.removeEventListener("pointermove", move); still.removeEventListener("change", ask); };
+    addEventListener("scroll", ask, { passive: true }); box.addEventListener("pointermove", move); still.addEventListener("change", eased);
+    return () => { dead = true; cancelAnimationFrame(raf); seen.disconnect(); sized.disconnect(); removeEventListener("scroll", ask); box.removeEventListener("pointermove", move); still.removeEventListener("change", eased); };
   }, [values, spend]);
 
   const hidden = { opacity: 0, visibility: "hidden" as const };

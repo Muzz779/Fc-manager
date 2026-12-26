@@ -10,7 +10,8 @@ import { cx } from "@/lib/cx";
 
 type Look = "main" | "plain" | "quiet" | "danger";
 const LOOK: Record<Look, string> = {
-  main: "bg-act text-on-act hover:bg-act-deep",
+  // The clear edge becomes a visible one where the system paints the colours.
+  main: "border-2 border-transparent bg-act bg-clip-border text-on-act hover:bg-act-deep",
   plain: "border-2 border-ink text-ink hover:bg-ink hover:text-page",
   quiet: "text-act underline decoration-[1.5px] underline-offset-4 hover:bg-inset",
   danger: "border-2 border-bad text-bad hover:bg-bad hover:text-page",
@@ -203,26 +204,35 @@ export function Empty({ title, children, action }: { title: string; children: Re
 
 /** Copies text and says so, for screen readers as well. */
 export function CopyButton({ text, label = "Copy", done = "Copied", ...rest }: { text: string | (() => string); label?: string; done?: string; look?: Look; small?: boolean; className?: string; disabled?: boolean }) {
-  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "done">("idle");
+  // The browser may forbid copying. Then the text is laid out, selected, ready for the keyboard.
+  const [byHand, setByHand] = useState<string | null>(null);
   useEffect(() => {
     if (state === "idle") return;
     const t = setTimeout(() => setState("idle"), 2200);
     return () => clearTimeout(t);
   }, [state]);
   return (
-    <Button
-      look="plain" small {...rest}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
-          setState("done");
-        } catch {
-          setState("failed");
-        }
-      }}
-    >
-      <span aria-live="polite">{state === "done" ? done : state === "failed" ? "Select it and copy by hand" : label}</span>
-    </Button>
+    <>
+      <Button
+        look="plain" small {...rest}
+        onClick={async () => {
+          const words = typeof text === "function" ? text() : text;
+          try {
+            await navigator.clipboard.writeText(words);
+            setState("done");
+          } catch {
+            setByHand(words);
+          }
+        }}
+      >
+        <span aria-live="polite">{state === "done" ? done : label}</span>
+      </Button>
+      <Dialog open={byHand !== null} onClose={() => setByHand(null)} title="Copy this by hand">
+        <p className="mb-3">Your browser would not let this page copy. The text is selected, so copy it the way you usually do.</p>
+        <Textarea readOnly autoFocus aria-label="Text to copy" rows={6} value={byHand ?? ""} onFocus={(e) => e.currentTarget.select()} />
+      </Dialog>
+    </>
   );
 }
 
@@ -231,24 +241,26 @@ const ToastContext = createContext<(text: string, action?: Toast["action"]) => v
 export const useToast = () => useContext(ToastContext);
 export function ToastHost({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
+  // It waits for as long as somebody is pointing at it or has reached its button with the keyboard.
+  const [held, setHeld] = useState(false);
   const [show] = useState(() => {
     let next = 0;
-    return (text: string, action?: Toast["action"]) => setToast({ id: ++next, text, action });
+    return (text: string, action?: Toast["action"]) => { setHeld(false); setToast({ id: ++next, text, action }); };
   });
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.action ? 9000 : 4000);
+    if (!toast || held) return;
+    const t = setTimeout(() => setToast(null), toast.action ? 20_000 : 4000);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast, held]);
   return (
     <ToastContext value={show}>
       {children}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 lg:bottom-6">
         {toast && (
-          <div key={toast.id} className="toast pointer-events-auto field-dusk flex items-center gap-4 rounded-full px-6 py-3.5 font-[600]">
+          <div key={toast.id} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)} className="toast pointer-events-auto field-dusk flex items-center gap-4 rounded-full px-6 py-3.5 font-[600]">
             <span>{toast.text}</span>
             {toast.action && (
-              <button type="button" className="font-[700] text-inherit underline underline-offset-3" onClick={() => { toast.action!.run(); setToast(null); }}>
+              <button type="button" className="font-[700] text-inherit underline underline-offset-3" onClick={() => { toast.action!.run(); setHeld(false); setToast(null); }}>
                 {toast.action.label}
               </button>
             )}

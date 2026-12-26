@@ -55,6 +55,10 @@ export function seenRate(w: Workspace): { rate: number; assumed: number; clicks:
   return Math.abs(rate - assumed) > noise && (rate / assumed > 1.25 || assumed / rate > 1.25) ? { rate, assumed, clicks: t.clicks, ads } : null;
 }
 
+/** The bet that carries this one on: started later, on the same channel, and still running. */
+export const carriedOn = (w: Workspace, bet: Bet) =>
+  w.bets.slice(w.bets.findIndex((b) => b.id === bet.id) + 1).find((b) => b.channel === bet.channel && b.status === "running");
+
 /** What to do now, most important first. */
 export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
   const steps: NextStep[] = [];
@@ -73,6 +77,9 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
     if (v.kind === "stop") {
       steps.push({ id: `stop-${bet.id}`, urgent: true, href, cta: "Review and stop", title: `Stop “${bet.name}”`,
         why: `${so}, against a limit of ${m(v.limit)} each.${moved} Stopping now keeps ${m(Math.max(0, bet.cap - v.totals.cost))} for something else.` });
+    } else if ((v.promising || (v.kind === "scale" && v.short)) && carriedOn(w, bet)) {
+      steps.push({ id: `end-${bet.id}`, urgent: true, href, cta: "Close it", title: `End the first “${bet.name}”`,
+        why: "Its cap is spent, and a newer bet is running on this channel. End it and write down what you saw." });
     } else if (v.kind === "scale" && v.short) {
       steps.push({ id: `extend-${bet.id}`, urgent: true, href, cta: "Open the bet", title: `“${bet.name}” works. Run it for longer`,
         why: `${so}, well inside your limit of ${m(v.limit)}. But the cap was used up in ${count(v.totals.days, "day", "days")}, so you have not seen a whole week. Run it again at the same daily budget before you raise it.` });
@@ -128,7 +135,7 @@ export function nextSteps(w: Workspace, plan: Plan, day: string): NextStep[] {
       const gave = plan.paid.filter((p) => p.stopped).map((p) => p.channel.name);
       const odds = goodGrains(pick.forecast);
       steps.push({ id: "first-bet", href: `/app/bets/new?channel=${pick.channel.id}`, cta: "Set up the bet", title: `Test ${pick.channel.name}`,
-        why: `${gave.length ? `You stopped ${gave.join(" and ")}, so this is the best paid option left.` : pick === plan.pick ? "It is the best of the paid options." : `${plan.pick.channel.name} would be better, but a fair test there costs ${m(plan.testBudget)}.`} A fair test costs about ${m(pick.testBudget)}.${stance === "careful" ? ` Go in with your eyes open: ${odds < 25 ? "only " : ""}${odds} of 50 such tests make money.` : ""} ${channelWhy(pick.channel, w.model)}` });
+        why: `${pick !== plan.pick ? `${plan.pick.channel.name} would be better, but a fair test there costs ${m(plan.testBudget)}.` : gave.length ? `You stopped ${gave.join(" and ")}, so this is the best paid option left.` : "It is the best of the paid options."} A fair test costs about ${m(pick.testBudget)}.${stance === "careful" ? ` Go in with your eyes open: ${odds < 25 ? "only " : ""}${odds} of 50 such tests make money.` : ""} ${channelWhy(pick.channel, w.model)}` });
     }
   }
 

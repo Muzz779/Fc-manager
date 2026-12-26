@@ -120,6 +120,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const example = useStore((s) => (s.activeId ? s.workspaces[s.activeId]?.example : false));
   const saveFailed = useStore((s) => s.saveFailed);
   const [more, setMore] = useState(false);
+  const router = useRouter();
+  // Fetched ahead, so that a connection lost halfway does not lock the other screens.
+  useEffect(() => { if (ready) for (const n of NAV) router.prefetch(n.href); }, [ready, router]);
   const free = path.startsWith("/app/setup") || path.startsWith("/app/settings");
   const [narrow, tools] = [NAV.slice(0, 5), NAV.slice(5)];
 
@@ -143,7 +146,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {ready && saveFailed && (
-        <aside aria-label="Saving problem" className="field-stop px-5 py-3 text-center"><p><strong>This browser is not saving your work.</strong> It may be full or in private mode. Go to <Link href="/app/settings" className="underline">settings</Link> and download a backup before you close this tab.</p></aside>
+        <aside role="alert" aria-label="Saving problem" className="field-stop no-print sticky top-0 z-30 px-5 py-3 text-center lg:top-16"><p><strong>This browser is not saving your work.</strong> It may be full or in private mode. Go to <Link href="/app/settings" className="underline">settings</Link> and download a backup before you close this tab.</p></aside>
       )}
       <SyncProblem />
       <main id="main" className="rows pb-32 lg:pb-24 print:block print:p-0">

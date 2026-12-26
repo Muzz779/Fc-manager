@@ -18,17 +18,17 @@ export default function Page() {
       <PageHead title={<>The figures we start from, and how far to trust them</>} field="wait">Use these when you have nothing of your own. They come from US advertisers who mostly pay professionals, so a first campaign usually does worse.</PageHead>
       <section aria-labelledby="ind" className="mt-10">
         <h2 id="ind" className="type-title">Ads by industry, in US dollars</h2>
-        <p className="text-soft">A lead is a call, form or message. A dash means the report had too few campaigns.</p>
+        <p className="text-soft">A lead is a call, form or message. A dash means the report had too few campaigns.<span className="lg:hidden"> Swipe the table sideways for lead prices and Facebook.</span></p>
         <div className="relative mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Ads by industry">
           <table className="w-full min-w-[46rem]">
             <thead>
-              <tr className="text-right"><td /><th scope="colgroup" colSpan={3} className="pt-3 font-[700]">Google search ads</th><th scope="colgroup" colSpan={3} className="pt-3 font-[700]">Facebook and Instagram lead ads</th></tr>
-              <tr className="type-small border-b-2 border-ink text-right text-soft"><th scope="col" className="py-2 text-left font-[600]">Industry</th>{["Click", "Clicks that enquire", "Lead", "Click", "Clicks that enquire", "Lead"].map((h, i) => <th key={i} scope="col" className="w-24 pl-3 font-[600]">{h}</th>)}</tr>
+              <tr className="text-right"><td className="sticky left-0 bg-page" /><th scope="colgroup" colSpan={3} className="pt-3 font-[700]">Google search ads</th><th scope="colgroup" colSpan={3} className="pt-3 font-[700]">Facebook and Instagram lead ads</th></tr>
+              <tr className="type-small border-b-2 border-ink text-right text-soft"><th scope="col" className="sticky left-0 bg-page py-2 text-left font-[600]">Industry</th>{["Click", "Clicks that enquire", "Lead", "Click", "Clicks that enquire", "Lead"].map((h, i) => <th key={i} scope="col" className="w-24 pl-3 font-[600]">{h}</th>)}</tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className={`border-b border-line text-right last:border-0 ${r.id === "all" ? "font-[700]" : ""}`}>
-                  <th scope="row" className="py-2.5 pr-3 text-left font-[600]">{r.name}</th>
+                  <th scope="row" className="sticky left-0 bg-page py-2.5 pr-3 text-left font-[600] max-sm:max-w-36">{r.name}</th>
                   <td>{usd(r.google.cpc)}</td><td>{rate(r.google.cvr)}</td><td>{usd(r.google.cpl)}</td><td>{usd(r.metaLeads?.cpc)}</td><td>{rate(r.metaLeads?.cvr)}</td><td>{usd(r.metaLeads?.cpl)}</td>
                 </tr>
               ))}

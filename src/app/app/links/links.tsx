@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Button, CopyButton, Dialog, Field, Input, PageHead, Select, useToast } from "@/components/ui";
+import { Button, CopyButton, Dialog, Field, Input, Note, PageHead, Select, useToast } from "@/components/ui";
 import { channelById, channelsFor, type ChannelId } from "@/lib/engine/channels";
 import { shortDate } from "@/lib/format";
 import { normaliseUrl, slug, trackedLink } from "@/lib/links";
@@ -84,6 +84,7 @@ function Screen({ w }: { w: Workspace }) {
 }
 
 function Qr({ url, label }: { url: string; label: string }) {
+  const [failed, setFailed] = useState(false);
   const [img, setImg] = useState<{ png: string; svg: string } | null>(null);
   useEffect(() => {
     let live = true;
@@ -91,10 +92,11 @@ function Qr({ url, label }: { url: string; label: string }) {
       const png = await q.toDataURL(url, { width: 1200, margin: 3, errorCorrectionLevel: "M" });
       const svg = await q.toString(url, { type: "svg", margin: 3, errorCorrectionLevel: "M" });
       if (live) setImg({ png, svg: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` });
-    });
+    }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [url]);
   const file = slug(label) || "qr";
+  if (failed) return <Note kind="warn"><span role="alert">No connection. Close this, and try again when you are back online.</span></Note>;
   return (
     <div>
       {/* eslint-disable-next-line @next/next/no-img-element -- made in the browser, nothing to optimise */}

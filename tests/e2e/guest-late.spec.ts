@@ -105,3 +105,43 @@ test("zero is explained instead of ignored", async ({ page }) => {
   await expect(box).toHaveValue("0");
   await expect(page.getByText("At zero no marketing can pay back")).toBeVisible();
 });
+
+test("a damaged save does not lock the app, and is kept", async ({ page }) => {
+  await page.goto("/how-it-decides");
+  await page.evaluate(() => localStorage.setItem("thresh-v1", '{"state":{"workspaces":{"a":{"id'));
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { name: /Nothing here yet/ })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("thresh-v1-damaged"))).toContain('"workspaces"');
+});
+
+test("a browser that cannot save says so instead of saying added", async ({ page }) => {
+  await openExample(page, "Tidewater Plumbing");
+  await page.goto("/app/bets");
+  await page.getByRole("link", { name: /Boiler/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Results" })).toBeVisible();
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }; });
+  await page.getByLabel("Money spent").fill("12");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Not saved" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "not saving your work" })).toBeInViewport();
+});
+
+test("after adding results the first number is ready for the next line", async ({ page }) => {
+  await openExample(page, "Tidewater Plumbing");
+  await page.goto("/app/bets");
+  await page.getByRole("link", { name: /Boiler/ }).first().click();
+  await page.getByLabel("Money spent").fill("12");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Results added")).toBeVisible();
+  await expect(page.getByLabel("Money spent")).toBeFocused();
+});
+
+test("text can still be copied when the browser forbids it", async ({ page }) => {
+  await openExample(page, "Tidewater Plumbing");
+  await page.goto("/app/report");
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
+  await page.getByRole("button", { name: /^Copy/ }).first().click();
+  const box = page.getByLabel("Text to copy");
+  await expect(box).toBeFocused();
+  expect(await box.evaluate((e: HTMLTextAreaElement) => e.selectionEnd - e.selectionStart)).toBeGreaterThan(40);
+});

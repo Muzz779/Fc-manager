@@ -112,17 +112,18 @@ function Screen() {
           <details className="type-small mt-2">
             <summary className="link w-fit font-[650]">Where these numbers come from</summary>
             <div className="relative mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Where the numbers come from">
-              <table className="w-full min-w-[32rem]">
-                <thead><tr className="border-b-2 border-ink text-left"><th scope="col" className="py-1.5 pr-3 font-[600]">Step</th><th scope="col" className="pr-3 font-[600]">Low</th><th scope="col" className="pr-3 font-[600]">Middle</th><th scope="col" className="pr-3 font-[600]">High</th><th scope="col" className="font-[600]">Source</th></tr></thead>
+              <table className="w-full sm:min-w-[32rem]">
+                <thead><tr className="border-b-2 border-ink text-left"><th scope="col" className="py-1.5 pr-3 font-[600]">Step</th><th scope="col" className="pr-3 font-[600]">Low</th><th scope="col" className="pr-3 font-[600]">Middle</th><th scope="col" className="pr-3 font-[600]">High</th><th scope="col" className="font-[600] max-sm:hidden">Source</th></tr></thead>
                 <tbody>
                   {model.stages.map((s) => {
                     const x = stages[s.key]!;
                     const src = SOURCES[x.source];
+                    const from = <>{x.own ? (w.numbers[s.key]?.sure ? "You measured it" : "Your guess") : src.url ? <a className="link" href={src.url} target="_blank" rel="noreferrer">{src.publisher}</a> : src.title}{!x.own && x.borrowed && <span className="type-small block max-w-[26ch] text-soft">{x.note}</span>}</>;
                     return (
                       <tr key={s.key} className="border-b border-line align-top last:border-0">
-                        <th scope="row" className="py-2 pr-3 text-left font-[600]">{s.label}</th>
+                        <th scope="row" className="py-2 pr-3 text-left font-[600]">{s.label}<span className="type-small mt-0.5 block font-normal sm:hidden">{from}</span></th>
                         {[x.low, x.mid, x.high].map((v, i) => <td key={i} className="py-2 pr-3">{showStage(s.kind, v, w.currency)}</td>)}
-                        <td className="py-2">{x.own ? (w.numbers[s.key]?.sure ? "You measured it" : "Your guess") : src.url ? <a className="link" href={src.url} target="_blank" rel="noreferrer">{src.publisher}</a> : src.title}{!x.own && x.borrowed && <span className="type-small block max-w-[26ch] text-soft">{x.note}</span>}</td>
+                        <td className="py-2 max-sm:hidden">{from}</td>
                       </tr>
                     );
                   })}

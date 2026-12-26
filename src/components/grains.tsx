@@ -1,4 +1,5 @@
 "use client";
+import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { quantile } from "@/lib/engine/stats";
 import { cx } from "@/lib/cx";
@@ -27,7 +28,8 @@ export interface GrainsProps {
   className?: string;
 }
 
-function useWidth(fallback: number) {
+const PAPER = 600;
+function useWidth(fallback: number, paper: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {
@@ -35,13 +37,18 @@ function useWidth(fallback: number) {
     if (!el) return;
     const o = new ResizeObserver(([e]) => { if (e.contentRect.width > 0) setWidth(Math.round(e.contentRect.width)); });
     o.observe(el);
-    return () => o.disconnect();
-  }, []);
+    // Paper has its own width, and the page is drawn on it before any observer gets to speak.
+    const before = () => flushSync(() => setWidth(PAPER));
+    const after = () => setWidth(Math.round(el.getBoundingClientRect().width) || fallback);
+    if (!paper) return () => o.disconnect();
+    addEventListener("beforeprint", before); addEventListener("afterprint", after);
+    return () => { o.disconnect(); removeEventListener("beforeprint", before); removeEventListener("afterprint", after); };
+  }, [paper, fallback]);
   return [ref, width] as const;
 }
 
 export function Grains({ values, mark, markLabel, good, floor, format, summary, goodLabel, badLabel, mini, pour, height, className }: GrainsProps) {
-  const [box, width] = useWidth(mini ? 160 : 640);
+  const [box, width] = useWidth(mini ? 160 : 640, !mini);
   const [hover, setHover] = useState<number | null>(null);
   const room = height ?? (mini ? 56 : 300);
   const { laid, size, pitch, cols, rise, tall } = useMemo(() => fitGrains(values, mark, floor, width, room, mini), [values, mark, floor, width, room, mini]);
@@ -74,8 +81,8 @@ export function Grains({ values, mark, markLabel, good, floor, format, summary, 
       onPointerLeave={() => setHover(null)}
     >
       {hover !== null && <span aria-hidden className="absolute inset-y-0 bg-inset" style={{ left: left + hover * pitch, width: pitch }} />}
-      <span aria-hidden className={cx("absolute inset-x-0 bottom-0 bg-ink", mini ? "h-px" : "h-0.5")} />
-      <span aria-hidden className={cx("absolute bottom-0 bg-ink transition-[left] duration-700 ease-spring", mini ? "top-1 w-[1.5px]" : "-top-1 w-[3px]")} style={{ left: markX - (mini ? 0.75 : 1.5) }} />
+      <span aria-hidden className={cx("grain-line absolute inset-x-0 bottom-0 bg-ink", mini ? "h-px" : "h-0.5")} />
+      <span aria-hidden className={cx("grain-line absolute bottom-0 bg-ink transition-[left] duration-700 ease-spring", mini ? "top-1 w-[1.5px]" : "-top-1 w-[3px]")} style={{ left: markX - (mini ? 0.75 : 1.5) }} />
       {laid.spots.map(({ col, row, v }, i) => {
         const fine = isGood(v);
         const x = left + (col + 0.5) * pitch, y = H - (mini ? 1 : 2) - size * CELL.sit - row * rise;
@@ -107,9 +114,9 @@ export function Grains({ values, mark, markLabel, good, floor, format, summary, 
 
   const flip = markX > width * 0.62;
   return (
-    <div className={className}>
+    <div className={cx("print:w-[600px]", className)}>
       <div className="relative mb-2 h-6">
-        <span className="type-small absolute whitespace-nowrap font-[750]" style={flip ? { right: width - markX - 1.5 } : { left: markX - 1.5 }}>{markLabel}</span>
+        <span className={cx("type-small absolute whitespace-nowrap font-[750]", flip && "-translate-x-full")} style={{ left: markX + (flip ? 1.5 : -1.5) }}>{markLabel}</span>
       </div>
       {plot}
       <div aria-hidden className="type-small mt-2 flex justify-between font-[600]">

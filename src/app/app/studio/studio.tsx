@@ -134,7 +134,7 @@ function FieldEditor({ field, format, values, onChange }: { field: FieldDef; for
           const n = textLength(text.trim(), format.id === "google-rsa");
           const over = n > field.max;
           const id = `${field.key}-${i}`;
-          const props = { id, value: text, "aria-describedby": `${id}-n ${field.key}-hint`, "aria-label": many ? `${field.label}, version ${i + 1}` : field.label, "aria-invalid": over && !field.soft ? true : undefined, maxLength: 4000, onChange: (e: { target: { value: string } }) => set(i, e.target.value) };
+          const props = { id, value: text, "aria-describedby": cx(`${id}-n`, `${field.key}-hint`, (issues.length > 0 || repeats.has(i)) && `${id}-issues`), "aria-label": many ? `${field.label}, version ${i + 1}` : field.label, "aria-invalid": (over && !field.soft) || issues.some((x) => x.level === "block") ? true : undefined, maxLength: 4000, onChange: (e: { target: { value: string } }) => set(i, e.target.value) };
           return (
             <div key={i}>
               <div className="flex items-start gap-2">
@@ -142,7 +142,7 @@ function FieldEditor({ field, format, values, onChange }: { field: FieldDef; for
                 <span id={`${id}-n`} className={cx("type-small w-16 shrink-0 pt-2.5 text-right", over ? "font-[700] text-bad" : "text-soft")}>{n}<span aria-hidden>/</span><span className="sr-only"> of </span>{field.max}</span>
               </div>
               {(issues.length > 0 || repeats.has(i)) && (
-                <ul className="type-small mt-1.5 space-y-1">
+                <ul id={`${id}-issues`} className="type-small mt-1.5 space-y-1">
                   {repeats.has(i) && <li className="text-warn">Same as another version. It wastes the slot.</li>}
                   {issues.map((x) => <li key={x.message} className={x.level === "block" ? "font-[620] text-bad" : "text-warn"}>{x.match ? `“${x.match}”: ` : ""}{x.message}.</li>)}
                 </ul>
